@@ -110,3 +110,41 @@ def test_project_isolation(client, project):
     hx = {"Authorization": f"Bearer {r['token']}"}
     assert client.get(f"/api/projects/{project['id']}", headers=hx).status_code == 404
     assert client.get("/api/projects", headers=hx).json() == []
+
+
+def test_release_gate(client, project):
+    pm = h(client, "amaka@northbridge.demo")
+    g = client.get(f"/api/projects/{project['id']}", headers=pm).json()["state"]["release_gate"]
+    # ₦70m disbursed vs verified work on milestones 1-2 (₦28.5m) -> paid ahead of verified
+    assert g["paid_ahead_of_verified"] > 40_000_000
+    statuses = {r["seq"]: r["status"] for r in g["milestones"]}
+    assert statuses[3] == "hold" and statuses[4] == "hold"
+    assert all(r["recommended_release"] == 0 for r in g["milestones"] if r["status"] == "hold")
+    # a payment above the evidence-backed amount is refused without an override, and audited with one
+    m3 = next(r for r in g["milestones"] if r["seq"] == 5)
+    body = {"record_type": "payment", "amount": 1_000_000, "milestone_id": m3["milestone_id"], "reference": "PV-TEST"}
+    r = client.post(f"/api/projects/{project['id']}/financial-records", headers=pm, json=body)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "payment_gate"
+    r = client.post(f"/api/projects/{project['id']}/financial-records", headers=pm, json=body | {"override_reason": "Board-approved advance"})
+    assert r.status_code == 200
+    audit = client.get(f"/api/projects/{project['id']}/audit", headers=pm).json()
+    events = audit["events"] if isinstance(audit, dict) else audit
+    assert any(e["action"] == "payment.gate_override" for e in events)
+
+
+def test_report_is_verifiable(client, project):
+    import hashlib
+    pm = h(client, "amaka@northbridge.demo")
+    pdf = client.get(f"/api/projects/{project['id']}/report.pdf", headers=pm | {"Origin": "https://example.test"}).content
+    sha = hashlib.sha256(pdf).hexdigest()
+    r = client.post("/api/public/reports/check", json={"sha256": sha}).json()
+    assert r["match"] and r["report"]["audit_chain_intact"] and r["report"]["audit_head_still_in_chain"]
+    rid = r["report"]["id"]
+    assert client.get(f"/api/public/reports/{rid}").json()["pdf_sha256"] == sha
+    tampered = hashlib.sha256(pdf + b" ").hexdigest()
+    assert client.post("/api/public/reports/check", json={"sha256": tampered}).json()["match"] is False
+
+
+def test_timeline_forecast(client, project):
+    tl = client.get(f"/api/projects/{project['id']}/timeline", headers=h(client, "amaka@northbridge.demo")).json()
+    assert tl["points"][-1]["reported"] == 80.0 and tl["forecast"]["days_late"] > 0

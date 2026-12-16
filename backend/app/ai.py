@@ -270,3 +270,72 @@ def extract_document(doc) -> dict:
     else:
         raise ValueError("Unsupported document type for extraction")
     return _structured(EXTRACT_SYSTEM, content, EXTRACT_SCHEMA, effort="low")
+
+
+# ---------------------------------------------------------------- voice field notes
+
+WHISPER_MODEL = os.environ.get("GROQ_WHISPER_MODEL", "whisper-large-v3")
+LANGS = {"ha": "Hausa", "yo": "Yoruba", "ig": "Igbo", "en": "English", "pcm": "Nigerian Pidgin"}
+
+
+def voice_enabled() -> bool:
+    return os.environ.get("FIELDPROOF_AI", "on").lower() != "off" and bool(os.environ.get("GROQ_API_KEY"))
+
+
+def transcribe(audio: bytes, filename: str, mime: str, language: str | None = None) -> dict:
+    """Speech to text with Whisper on Groq. Pidgin has no Whisper code, so it is transcribed as English."""
+    data = {"model": WHISPER_MODEL, "response_format": "verbose_json", "temperature": "0"}
+    if language in ("ha", "yo", "en"):
+        data["language"] = language
+    r = httpx.post("https://api.groq.com/openai/v1/audio/transcriptions", data=data, timeout=120,
+                   files={"file": (filename or "voice-note.webm", audio, mime or "audio/webm")},
+                   headers={"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"})
+    if r.status_code >= 400:
+        raise RuntimeError(f"Transcription failed ({r.status_code}): {r.text[:200]}")
+    j = r.json()
+    return {"text": (j.get("text") or "").strip(), "language": j.get("language"), "duration_s": j.get("duration")}
+
+
+VOICE_SYSTEM = """You turn a field officer's spoken site-inspection note into a structured draft for a project-assurance record.
+The note may be in Hausa, Yoruba, Igbo, Nigerian Pidgin or English, or a mix of them, and the transcript may contain recognition errors.
+
+Rules:
+- Use only what the speaker said. Do not invent quantities, percentages or findings. If the speaker gave no completion estimate, observed_pct is null.
+- english_note: a faithful, plain English rendering of the note, written in the first person as an inspection record.
+- milestone_id: the ID of the milestone the note is about, chosen from the list provided, or "" if unclear.
+- satisfies: only required-evidence items for that milestone that the speaker says they captured or checked, copied exactly from the list.
+- issues: concrete problems the speaker reported (e.g. "no workers on site", "roof sheets missing").
+- uncertain: words or passages you could not confidently understand or translate.
+This is a draft. A person reviews and confirms it before it is submitted."""
+
+VOICE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "detected_language": {"type": "string"},
+        "english_note": {"type": "string"},
+        "milestone_id": {"type": "string"},
+        "observed_pct": {"type": ["number", "null"]},
+        "satisfies": {"type": "array", "items": {"type": "string"}},
+        "issues": {"type": "array", "items": {"type": "string"}},
+        "uncertain": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["detected_language", "english_note", "milestone_id", "observed_pct", "satisfies", "issues", "uncertain"],
+    "additionalProperties": False,
+}
+
+
+def structure_voice_note(transcript: str, language_hint: str | None, milestones: list[dict], project_name: str) -> dict:
+    ms = "\n".join(f"- {m['id']}: {m['seq']}. {m['name']} (required evidence: {', '.join(m['required_evidence']) or 'none'})"
+                   for m in milestones)
+    hint = LANGS.get(language_hint or "", "not specified")
+    text = (f"<project>{project_name}</project>\n<milestones>\n{ms}\n</milestones>\n"
+            f"<language_hint>{hint}</language_hint>\n<transcript>\n{transcript}\n</transcript>")
+    out = _structured(VOICE_SYSTEM, text, VOICE_SCHEMA, effort="low", max_tokens=4000)
+    ids = {m["id"] for m in milestones}
+    if out.get("milestone_id") not in ids:
+        out["milestone_id"] = ""
+    req = next((m["required_evidence"] for m in milestones if m["id"] == out["milestone_id"]), [])
+    out["satisfies"] = [s for s in out.get("satisfies", []) if s in req]
+    if out.get("observed_pct") is not None:
+        out["observed_pct"] = max(0.0, min(100.0, float(out["observed_pct"])))
+    return out

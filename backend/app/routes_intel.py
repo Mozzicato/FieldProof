@@ -1,19 +1,21 @@
 """Investigation assistant, audit history and assurance reports (FR-07F, FR-10, NFR-01 audit)."""
 import csv
+import hashlib
+import os
 import io
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import ai
-from .analysis import project_state
+from .analysis import project_state, project_timeline
 from .db import get_db
-from .models import (AuditEvent, Discrepancy, Document, Evidence, FinancialRecord, Handover, Project, UtilisationCheck,
+from .models import (AuditEvent, ReportIssue, Discrepancy, Document, Evidence, FinancialRecord, Handover, Project, UtilisationCheck,
                      VerificationDecision)
 from .report import build_pdf
 from .security import Actor, audit, current_actor, get_project_for, verify_chain
@@ -65,6 +67,10 @@ def _ai_records(rec: dict) -> dict:
         "progress": {k: v for k, v in st["progress"].items() if k != "note"},
         "finance": {k: v for k, v in st["finance"].items() if k != "note"},
         "milestones": milestones,
+        "payment_release_gate": {k: v for k, v in st["release_gate"].items() if k not in ("milestones", "note")}
+        | {"by_milestone": [_pick(r, ("milestone_id", "status", "claimed_value", "verified_value", "paid", "recommended_release",
+                                     "paid_ahead_of_verified")) | {"blockers": [b["ref"] for b in r["blockers"]]}
+                            for r in st["release_gate"]["milestones"] if r["status"] not in ("not_scheduled", "not_due")]},
         "financial_records": [_pick(f, ("id", "record_type", "amount", "record_date", "milestone_id", "reference", "source_document_id"))
                               for f in rec["financial_records"]],
         "evidence": ev,
@@ -98,6 +104,13 @@ def fallback_answer(rec: dict, question: str) -> dict:
     out.append({"type": "reported_claim", "record_refs": pay_ids,
                 "text": f"Recorded disbursements total {cur} {fn['disbursed']:,.0f} ({fn['disbursed_pct_of_contract']}% of the adjusted contract value). "
                         "These are recorded transactions, not independently confirmed bank disbursements."})
+    g = st["release_gate"]
+    holds = [r for r in g["milestones"] if r["status"] == "hold"]
+    if g["paid_ahead_of_verified"] > 0 or holds:
+        out.append({"type": "analytical_recommendation", "record_refs": pay_ids + [r["milestone_id"] for r in holds],
+                    "text": f"Payment release gate: {cur} {g['paid_ahead_of_verified']:,.0f} has been paid ahead of human-verified work "
+                            f"({cur} {g['paid_ahead_of_observed']:,.0f} ahead of independent observation). {len(holds)} milestone payment(s) "
+                            f"are on hold; evidence supports releasing {cur} {g['recommended_release']:,.0f} now."})
     claims = [e for e in rec["evidence"] if e["kind"] == "contractor_report"]
     out.append({"type": "reported_claim", "record_refs": [e["id"] for e in claims],
                 "text": f"Contractor/implementer reports put overall completion at {pr['reported_pct']}%."})
@@ -186,19 +199,69 @@ def audit_verify(actor: Actor = Depends(current_actor), db: Session = Depends(ge
 
 # ---------------------------------------------------------------- reports
 
+@router.get("/projects/{pid}/timeline")
+def timeline(pid: str, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    return project_timeline(db, get_project_for(db, pid, actor))
+
+
 @router.get("/projects/{pid}/report.pdf")
-def report_pdf(pid: str, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+def report_pdf(pid: str, request: Request, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
     p = get_project_for(db, pid, actor)
     rec = gather(db, p)
     rec["audit"] = [{"seq": e.seq, "ts": e.ts.isoformat(), "actor": e.actor_name, "action": e.action, "entity_id": e.entity_id}
                     for e in db.scalars(select(AuditEvent).where(AuditEvent.project_id == p.id).order_by(AuditEvent.seq))]
-    rec["chain"] = verify_chain(db)
+    chain = verify_chain(db)
+    rec["chain"] = chain
     rec["generated_by"] = f"{actor.user.name} ({actor.org_name})"
+    # register the report so a holder can check it later: QR -> public verification page
+    issue = ReportIssue(project_id=p.id, issued_by=rec["generated_by"], audit_head=chain.get("head", ""), audit_events=chain.get("checked", 0))
+    db.add(issue)
+    db.flush()
+    origin = os.environ.get("FIELDPROOF_PUBLIC_URL") or request.headers.get("origin") or "http://localhost:3000"
+    rec["verification"] = {"id": issue.id, "url": f"{origin.rstrip('/')}/verify?r={issue.id}", "audit_head": issue.audit_head}
     pdf = build_pdf(rec)
-    audit(db, actor, "report.generated", "project", p.id, p.id, {"format": "pdf", "bytes": len(pdf)})
+    st = rec["state"]
+    issue.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
+    issue.summary = {"ref": p.ref, "name": p.name, "is_simulated": p.is_simulated, **{k: st["progress"][k] for k in ("reported_pct", "observed_pct", "verified_pct")},
+                     "disbursed": st["finance"]["disbursed"], "currency": p.currency,
+                     "paid_ahead_of_verified": st["release_gate"]["paid_ahead_of_verified"]}
+    audit(db, actor, "report.generated", "project", p.id, p.id,
+          {"format": "pdf", "bytes": len(pdf), "report_id": issue.id, "pdf_sha256": issue.pdf_sha256})
     db.commit()
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{p.ref}-assurance-report.pdf"'})
+
+
+def _issue_public(db: Session, r: ReportIssue) -> dict:
+    chain = verify_chain(db)
+    anchored = bool(r.audit_head) and db.scalar(select(AuditEvent.seq).where(AuditEvent.hash == r.audit_head)) is not None
+    later = db.scalar(select(func.count()).select_from(ReportIssue).where(ReportIssue.project_id == r.project_id,
+                                                                         ReportIssue.issued_at > r.issued_at)) or 0
+    return {"id": r.id, "issued_at": r.issued_at.isoformat(), "issued_by": r.issued_by, "pdf_sha256": r.pdf_sha256,
+            "audit_head": r.audit_head, "audit_events_at_issue": r.audit_events, "summary": r.summary,
+            "audit_chain_intact": chain["intact"], "audit_head_still_in_chain": anchored, "later_reports": later}
+
+
+@router.get("/public/reports/{rid}")
+def public_report(rid: str, db: Session = Depends(get_db)):
+    r = db.get(ReportIssue, rid)
+    if not r or not r.pdf_sha256:
+        raise HTTPException(404, "No report with this ID has been issued.")
+    return _issue_public(db, r)
+
+
+class HashIn(BaseModel):
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    report_id: str | None = None
+
+
+@router.post("/public/reports/check")
+def public_check(body: HashIn, db: Session = Depends(get_db)):
+    """Check a PDF's SHA-256 (computed in the browser; the file never leaves the device) against issued reports."""
+    r = db.scalar(select(ReportIssue).where(ReportIssue.pdf_sha256 == body.sha256.lower()))
+    if not r:
+        return {"match": False, "expected_report": public_report(body.report_id, db) if body.report_id and db.get(ReportIssue, body.report_id) else None}
+    return {"match": True, "report": _issue_public(db, r)}
 
 
 CSV_KINDS = ("milestones", "financial_records", "evidence", "discrepancies", "decisions")

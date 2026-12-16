@@ -225,7 +225,8 @@ evidence(H_CON, school["id"], {"kind": "contractor_report", "milestone_id": sm["
                                "description": "Roof replacement complete.", "lat": SCHOOL_SITE[0], "lng": SCHOOL_SITE[1]})
 ok(c.post(f"/api/projects/{school['id']}/financial-records", headers=H_PM, json={
     "record_type": "payment", "amount": 17_200_000, "record_date": "2026-05-06", "reference": "PV-0388",
-    "description": "Final payment on certified completion", "milestone_id": sm["id"]}))
+    "description": "Final payment on certified completion", "milestone_id": sm["id"],
+    "override_reason": "Historical payment certified by the supervising engineer before FieldProof onboarding."}))
 ok(c.post(f"/api/evidence/{ev_school['id']}/decisions", headers=login("daniel@clearview.demo"), json={
     "decision": "verified", "verified_pct": 100, "notes": "Roof visible and complete; location consistent.",
     "checks": {"belongs_to_project": True, "location_matches": True, "supports_milestone": True,

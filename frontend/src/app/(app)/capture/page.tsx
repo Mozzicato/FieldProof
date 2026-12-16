@@ -23,8 +23,10 @@ export default function Capture() {
   }, [refreshOutbox]);
 
   useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get("project");
     api("/api/projects").then((ps) => {
       setProjects(ps);
+      if (want && ps.some((x: any) => x.id === want)) setPid(want);
       localStorage.setItem("fieldproof.projects", JSON.stringify(ps.map((p: any) => ({ id: p.id, name: p.name, ref: p.ref }))));
     }).catch(() => setProjects(JSON.parse(localStorage.getItem("fieldproof.projects") || "[]")));
     refreshOutbox();

@@ -25,7 +25,7 @@ export function Discrepancies() {
   }
 
   return (
-    <Section title="Discrepancies" kicker="Inconsistencies to investigate — not findings of misconduct"
+    <Section tour="discrepancies" title="Discrepancies" kicker="Inconsistencies to investigate — not findings of misconduct"
       action={<div className="flex items-center gap-2">
         {scanMsg && <span className="text-[12px] text-mute">{scanMsg}</span>}
         <select className="field !w-36" value={show} onChange={(e) => setShow(e.target.value as any)}><option value="open">Unresolved</option><option value="all">All</option></select>
@@ -120,7 +120,7 @@ export function Assistant() {
   return (
     <div className="grid grid-cols-[1fr_300px] gap-6">
       <div>
-        <Section title="Investigation assistant" kicker={aiEnabled ? "AI (Groq) · answers cite project records" : "Rules mode · set GROQ_API_KEY for free-form analysis"}>
+        <Section tour="assistant" title="Investigation assistant" kicker={aiEnabled ? "AI (Groq) · answers cite project records" : "Rules mode · set GROQ_API_KEY for free-form analysis"}>
           <div className="space-y-5">
             {!thread.length && !busy && <Empty>Ask about this project. Every statement is classified and cites the records it relies on; uncited statements are never shown as facts.</Empty>}
             {thread.map((r, i) => (

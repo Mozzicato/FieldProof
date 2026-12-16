@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import VoiceNote from "./VoiceNote";
 import { enqueue, newSubmissionId, sendItem } from "@/lib/outbox";
 import { ApiError } from "@/lib/api";
 import { useSession } from "./Shell";
@@ -34,7 +35,7 @@ export default function EvidenceForm({ project, milestones, defaultMilestone, on
   const [result, setResult] = useState<any>(null);
   const ms = useMemo(() => milestones.find((m) => m.id === mid), [milestones, mid]);
 
-  useEffect(() => { setSat([]); }, [mid]);
+  const changeMid = (m: string, keep: string[] = []) => { setMid(m); setSat(keep); };
 
   function locate() {
     setGpsMsg("Locating…");
@@ -113,7 +114,7 @@ export default function EvidenceForm({ project, milestones, defaultMilestone, on
           </select>
         </Field>
         <Field label="Milestone">
-          <select className="field" value={mid} onChange={(e) => setMid(e.target.value)} required={kind !== "beneficiary_feedback"}>
+          <select className="field" value={mid} onChange={(e) => changeMid(e.target.value)} required={kind !== "beneficiary_feedback"}>
             {kind === "beneficiary_feedback" && <option value="">— project-level —</option>}
             {milestones.map((m) => <option key={m.id} value={m.id}>{m.seq}. {m.name}</option>)}
           </select>
@@ -125,8 +126,16 @@ export default function EvidenceForm({ project, milestones, defaultMilestone, on
           <input className="field" type="number" min={0} max={100} value={pctV} onChange={(e) => setPct(e.target.value)} required={kind === "contractor_report"} />
         </Field>
       )}
+      <VoiceNote projectId={project.id} onDraft={(dr, transcript, audio) => {
+        if (dr.milestone_id) changeMid(dr.milestone_id, dr.satisfies);
+        else if (dr.satisfies.length) setSat(dr.satisfies);
+        if (kind !== "beneficiary_feedback" && dr.observed_pct != null) setPct(String(dr.observed_pct));
+        const issues = dr.issues.length ? `\n\nIssues reported: ${dr.issues.join("; ")}.` : "";
+        setDesc(`${dr.english_note}${issues}\n\n[Voice note, ${dr.detected_language}. Transcript: "${transcript}"]`);
+        setFiles((prev) => [...prev.filter((f) => !f.type.startsWith("audio")), audio]);
+      }} />
       <Field label={kind === "field_inspection" ? "Inspection notes" : "Description"}>
-        <textarea className="field" rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} required />
+        <textarea className="field" rows={desc.length > 200 ? 6 : 3} value={desc} onChange={(e) => setDesc(e.target.value)} required />
       </Field>
       {ms?.required_evidence?.length > 0 && (
         <div>
@@ -141,8 +150,9 @@ export default function EvidenceForm({ project, milestones, defaultMilestone, on
         </div>
       )}
       <Field label="Photographs, video or documents">
-        <input className="field" type="file" multiple accept="image/*,video/*,application/pdf" capture="environment"
-          onChange={(e) => setFiles(Array.from(e.target.files || []))} />
+        <input className="field" type="file" multiple accept="image/*,video/*,audio/*,application/pdf" capture="environment"
+          onChange={(e) => { const add = Array.from(e.target.files || []); setFiles((prev) => [...prev.filter((f) => f.type.startsWith("audio")), ...add]); }} />
+        {files.length > 0 && <div className="mt-1 text-[11.5px] text-mute">Attached: {files.map((f) => f.name).join(", ")}</div>}
       </Field>
       <div>
         <span className="label">Location</span>

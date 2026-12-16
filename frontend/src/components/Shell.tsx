@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
+import Tour, { startTour } from "./Tour";
 import { api, getSession, ROLE_LABEL, Session, setSession } from "@/lib/api";
 import { cx } from "./ui";
 
@@ -78,12 +79,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <div className="mt-3 font-medium text-paper">{s.user.name}</div>
             <div className="text-paper/55">{ROLE_LABEL[s.role] || s.role}</div>
             <div className="text-paper/55">{s.org.name}</div>
+            <button onClick={() => { startTour(); window.location.reload(); }}
+              className="mt-3 mr-4 text-[12px] text-claim underline-offset-2 hover:underline">Guided tour</button>
             <button onClick={() => { setSession(null); router.replace("/login"); }}
               className="mt-3 text-[12px] text-paper/60 underline-offset-2 hover:text-paper hover:underline">Sign out</button>
           </div>
         </aside>
         <main className="grain min-w-0 flex-1">{children}</main>
       </div>
+      <Tour />
     </SessionCtx.Provider>
   );
 }

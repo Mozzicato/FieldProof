@@ -79,7 +79,7 @@ function ProjectWorkspace() {
                   ))}
                 </div>
               )}
-              <button className="btn-ink" onClick={report} disabled={busy}>{busy ? "Generating…" : "Assurance report (PDF)"}</button>
+              <button className="btn-ink" data-tour="report" onClick={report} disabled={busy}>{busy ? "Generating…" : "Assurance report (PDF)"}</button>
             </div>
           </div>
           <nav className="mt-5 flex gap-1">

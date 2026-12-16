@@ -114,9 +114,9 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export function Section({ title, kicker, action, children }: { title: string; kicker?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, kicker, action, children, tour }: { title: string; kicker?: string; action?: React.ReactNode; children: React.ReactNode; tour?: string }) {
   return (
-    <section className="mb-6">
+    <section className="mb-6" data-tour={tour}>
       <div className="mb-2.5 flex items-end justify-between gap-4">
         <div>
           {kicker && <div className="kicker">{kicker}</div>}

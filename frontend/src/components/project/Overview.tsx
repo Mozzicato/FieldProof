@@ -3,6 +3,8 @@
 import { human, money, moneyShort, pct } from "@/lib/api";
 import { Ledger, LedgerKey } from "../Ledger";
 import SiteMap from "../SiteMap";
+import ReleaseGate from "./ReleaseGate";
+import Timeline from "./Timeline";
 import { cx, Ref, Section, Severity } from "../ui";
 import { useProject } from "./ctx";
 
@@ -20,7 +22,7 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
   return (
     <div>
       {/* Assurance position — the key demonstration moment */}
-      <div className="card mb-6 overflow-hidden">
+      <div className="card mb-6 overflow-hidden" data-tour="position">
         <div className="grid grid-cols-[1.25fr_1fr]">
           <div className="border-r border-rule p-6">
             <div className="kicker">Assurance position</div>
@@ -45,6 +47,9 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
           </div>
         </div>
       </div>
+
+      <ReleaseGate />
+      <Timeline />
 
       <div className="grid grid-cols-[1.35fr_1fr] gap-6">
         <div>

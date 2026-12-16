@@ -1,4 +1,5 @@
 """Evidence collection, verification, discrepancies, handover and utilisation (FR-05, FR-06, FR-08, FR-09)."""
+import hashlib
 import json
 import logging
 from datetime import date, datetime
@@ -71,6 +72,37 @@ def _ai_assess(evidence_id: str):
         db.rollback()
     finally:
         db.close()
+
+
+@router.post("/projects/{pid}/voice-note")
+async def voice_note(pid: str, audio: UploadFile = File(...), language: str = Form(""), actor: Actor = Depends(current_actor),
+                     db: Session = Depends(get_db)):
+    """Transcribe a spoken field note (Hausa, Yoruba, Pidgin, English...) and draft a structured inspection from it.
+    Returns a draft only; nothing is recorded as evidence until the person submits it (with the audio attached)."""
+    p = get_project_for(db, pid, actor)
+    if not ai.voice_enabled():
+        raise HTTPException(503, "Voice transcription needs GROQ_API_KEY on the server. Type the note instead; the audio can still be attached.")
+    data = await audio.read()
+    if not data or len(data) > 25 * 1024 * 1024:
+        raise HTTPException(400, "Audio must be between 1 byte and 25 MB")
+    try:
+        tr = ai.transcribe(data, audio.filename or "voice-note.webm", audio.content_type or "audio/webm", language or None)
+        if not tr["text"]:
+            raise HTTPException(422, "No speech was recognised in the recording.")
+        ms = [{"id": m.id, "seq": m.seq, "name": m.name, "required_evidence": list(m.required_evidence or [])} for m in p.milestones]
+        draft = ai.structure_voice_note(tr["text"], language or None, ms, p.name)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.warning("voice note failed: %s", e)
+        raise HTTPException(502, f"Voice processing failed: {e}")
+    audit(db, actor, "voice_note.transcribed", "project", p.id, p.id,
+          {"audio_sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "language_hint": language,
+           "detected_language": draft.get("detected_language"), "model": f"groq:{ai.WHISPER_MODEL} + {ai.model_label()}"})
+    db.commit()
+    return {"transcript": tr["text"], "whisper_language": tr["language"], "duration_s": tr["duration_s"],
+            "audio_sha256": hashlib.sha256(data).hexdigest(), "draft": draft,
+            "engine": f"groq:{ai.WHISPER_MODEL} + {ai.model_label()}"}
 
 
 @router.post("/projects/{pid}/evidence")

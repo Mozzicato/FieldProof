@@ -305,3 +305,16 @@ class RuleSetting(Base):
     key: Mapped[str] = mapped_column(String(60))
     value: Mapped[float] = mapped_column(Float)
     __table_args__ = (UniqueConstraint("org_id", "key"),)
+
+
+class ReportIssue(Base):
+    """Register of issued PDF reports so anyone holding one can check it is genuine and unaltered."""
+    __tablename__ = "report_issues"
+    id: Mapped[str] = mapped_column(String(30), primary_key=True, default=lambda: f"RPT-{uuid.uuid4().hex[:16].upper()}")
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    issued_by: Mapped[str] = mapped_column(String(300), default="")
+    pdf_sha256: Mapped[str] = mapped_column(String(64), index=True, default="")
+    audit_head: Mapped[str] = mapped_column(String(64), default="")
+    audit_events: Mapped[int] = mapped_column(Integer, default=0)
+    summary: Mapped[dict] = mapped_column(JSON, default=dict)

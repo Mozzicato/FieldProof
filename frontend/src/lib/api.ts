@@ -27,9 +27,11 @@ export function setSession(s: Session | null) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  detail: any;
+  constructor(status: number, message: string, detail?: any) {
     super(message);
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -50,11 +52,13 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   }
   if (!res.ok) {
     let msg = res.statusText;
+    let detail: any;
     try {
       const j = await res.json();
-      msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+      detail = j.detail;
+      msg = typeof detail === "string" ? detail : detail?.message || JSON.stringify(detail);
     } catch {}
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, detail);
   }
   const ct = res.headers.get("content-type") || "";
   return (ct.includes("json") ? res.json() : res.blob()) as Promise<T>;

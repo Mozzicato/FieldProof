@@ -22,6 +22,8 @@ export default function Dashboard() {
   const crit = ps.reduce((n, p) => n + p.measures.evidence_consistency.by_severity.critical + p.measures.evidence_consistency.by_severity.high, 0);
   const disbursed = ps.reduce((n, p) => n + (p.finance.disbursed || 0), 0);
   const contract = ps.reduce((n, p) => n + (p.finance.adjusted_contract_value || 0), 0);
+  const ahead = ps.reduce((n, p) => n + (p.gate?.paid_ahead_of_verified || 0), 0);
+  const holds = ps.reduce((n, p) => n + (p.gate?.holds || 0), 0);
 
   return (
     <div className="mx-auto max-w-[1200px] px-8 py-8">
@@ -34,9 +36,10 @@ export default function Dashboard() {
       </div>
       <ErrorNote error={error} />
 
-      <div className="card mb-6 grid grid-cols-4 divide-x divide-rule">
+      <div className="card mb-6 grid grid-cols-5 divide-x divide-rule" data-tour="portfolio">
         <Stat label="Projects" value={ps.length} sub={`${ps.filter((p) => p.is_simulated).length} simulated`} />
         <Stat label="Disbursed / contract" value={moneyShort(disbursed)} sub={`of ${moneyShort(contract)} (${contract ? pct((100 * disbursed) / contract) : "—"})`} />
+        <Stat label="Paid ahead of verified work" value={moneyShort(ahead)} sub={`${holds} milestone payment${holds === 1 ? "" : "s"} on hold`} tone={ahead ? "text-critical" : "text-verified"} />
         <Stat label="Open discrepancies" value={openCount} sub="unresolved inconsistencies" tone={openCount ? "text-high" : ""} />
         <Stat label="High / critical" value={crit} sub="need an independent reviewer" tone={crit ? "text-critical" : ""} />
       </div>
@@ -69,6 +72,7 @@ export default function Dashboard() {
                 <div className="kicker">Disbursed</div>
                 <div className="mt-0.5 font-serif text-[18px] font-semibold">{moneyShort(p.finance.disbursed, p.currency)}</div>
                 <div className="text-mute">{pct(p.finance.disbursed_pct_of_contract)} of contract</div>
+                {p.gate?.paid_ahead_of_verified > 0 && <div className="mt-0.5 font-medium text-critical">{moneyShort(p.gate.paid_ahead_of_verified, p.currency)} ahead of verified</div>}
               </div>
               <div className="text-[12px]">
                 <div className="kicker">Open discrepancies</div>

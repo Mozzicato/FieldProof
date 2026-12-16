@@ -143,6 +143,8 @@ def project_state(db: Session, p: Project) -> dict:
     for d in open_disc:
         sev_counts[d.severity] = sev_counts.get(d.severity, 0) + 1
 
+    gate = release_gate(milestones_out, open_disc, disbursed, earned(verified), earned(observed), unlinked_payments)
+
     return {
         "progress": {
             "reported_pct": reported,
@@ -185,9 +187,94 @@ def project_state(db: Session, p: Project) -> dict:
             },
         },
         "milestones": milestones_out,
+        "release_gate": gate,
         "outstanding_evidence": [
             {"milestone_id": m["id"], "milestone": m["name"], "item": i} for m in milestones_out for i in m["outstanding_evidence"]],
     }
+
+
+# ---------------------------------------------------------------- payment release gate
+
+def release_gate(milestones: list[dict], open_disc: list, disbursed: float, verified_value: float,
+                 observed_value: float, unlinked: list) -> dict:
+    """Evidence-backed payment recommendation per milestone.
+
+    Only human-verified work supports a release. Independent observation alone is
+    "pending verification"; contractor claims alone support nothing. Blocking
+    discrepancies (high/critical, open) and missing required evidence put a hold on it.
+    This is a recommendation for a human approver, never an automatic payment decision.
+    """
+    rows, total_release, total_held = [], 0.0, 0.0
+    for m in milestones:
+        pay = m["payment_amount"] or 0
+        paid = m["paid_amount"] or 0
+        claim_v = pay * (m["reported_pct"] or 0) / 100
+        ver_v = pay * (m["verified_pct"] or 0) / 100
+        obs_v = pay * (m["observed_pct"] or 0) / 100
+        outstanding_claim = max(0.0, claim_v - paid)
+        supportable = max(0.0, min(claim_v, ver_v) - paid)
+        paid_ahead = max(0.0, paid - ver_v)
+        blockers = []
+        for d in open_disc:
+            if d.milestone_id == m["id"] and d.severity in ("high", "critical"):
+                blockers.append({"text": f"{d.severity.title()} discrepancy open: {d.title}", "ref": d.id})
+        if m["reported_pct"] > 0:
+            for item in m["outstanding_evidence"]:
+                blockers.append({"text": f"Required evidence missing: {item}", "ref": m["id"]})
+        if outstanding_claim > 0 and m["observed_pct"] is None:
+            blockers.append({"text": "No independent field inspection yet", "ref": m["id"]})
+        elif outstanding_claim > 0 and (m["verified_pct"] or 0) < (m["observed_pct"] or 0):
+            blockers.append({"text": f"Observed {m['observed_pct']:.0f}% awaits a human verification decision",
+                             "ref": m["observed_ref"] or m["id"]})
+
+        if pay <= 0:
+            status, reason = "not_scheduled", "No scheduled payment for this milestone."
+        elif paid_ahead > 0.5:
+            status = "hold"
+            reason = f"Already paid {paid_ahead:,.0f} beyond the value of verified work; no further release until verified progress catches up."
+        elif outstanding_claim <= 0.5:
+            status = "settled" if paid > 0 else "not_due"
+            reason = "Payments match the claimed work." if paid > 0 else "No progress claimed yet."
+        elif any(b["text"].startswith(("High", "Critical", "Required")) for b in blockers):
+            status, reason = "hold", "Blocking discrepancies or missing required evidence."
+        elif supportable >= outstanding_claim - 0.5:
+            status, reason = "release", "Claimed work is human-verified."
+        elif supportable > 0:
+            status, reason = "partial", "Only part of the claimed work is human-verified."
+        else:
+            status, reason = "hold", "Claimed work is not yet human-verified."
+        recommend = round(supportable, 2) if status in ("release", "partial") else 0.0
+        held = round(max(0.0, outstanding_claim - recommend), 2)
+        total_release += recommend
+        total_held += held
+        rows.append({
+            "milestone_id": m["id"], "seq": m["seq"], "name": m["name"], "status": status, "reason": reason,
+            "scheduled": pay, "paid": paid, "claimed_value": round(claim_v, 2), "observed_value": round(obs_v, 2),
+            "verified_value": round(ver_v, 2), "outstanding_claim": round(outstanding_claim, 2),
+            "recommended_release": recommend, "held": held, "paid_ahead_of_verified": round(paid_ahead, 2),
+            "blockers": blockers,
+        })
+    unlinked_total = sum(f.amount for f in unlinked)
+    return {
+        "milestones": rows,
+        "recommended_release": round(total_release, 2),
+        "held_claims": round(total_held, 2),
+        "paid_ahead_of_verified": round(max(0.0, disbursed - verified_value), 2),
+        "paid_ahead_of_observed": round(max(0.0, disbursed - observed_value), 2),
+        "unlinked_paid": round(unlinked_total, 2),
+        "note": "Recommendation for a human approver. Only human-verified work supports a release; independent "
+                "observation is pending verification; contractor claims alone support nothing.",
+    }
+
+
+def payment_cap(st: dict, milestone_id: str | None) -> float | None:
+    """Most a new payment against this milestone can be without an override (None = no cap applies)."""
+    if not milestone_id:
+        return 0.0  # payments must be linked to a milestone to be evidence-backed
+    for r in st["release_gate"]["milestones"]:
+        if r["milestone_id"] == milestone_id:
+            return r["recommended_release"]
+    return None
 
 
 # ---------------------------------------------------------------- rule engine
@@ -396,3 +483,93 @@ def run_rules(db: Session, p: Project, actor: Actor | None = None) -> list[Discr
               {"category": d.category, "severity": d.severity, "method": d.detection_method, "title": d.title})
         created.append(d)
     return created
+
+
+# ---------------------------------------------------------------- timeline and forecast
+
+def project_timeline(db: Session, p: Project) -> dict:
+    """Reported / observed / verified / paid over time, the planned curve from milestone due dates,
+    and a completion forecast from the independently observed rate (never from claims)."""
+    ms = list(p.milestones)
+    ids = {m.id for m in ms}
+    weight = {m.id: m.weight_pct for m in ms}
+    total_w = sum(weight.values()) or 1
+    contract = p.contract_value or 0
+    day = lambda d: d.date() if hasattr(d, "date") else d
+
+    events = []  # (date, order, kind, payload)
+    for ev in db.scalars(select(Evidence).where(Evidence.project_id == p.id)):
+        if ev.status == "rejected" or ev.milestone_id not in ids:
+            continue
+        when = day(ev.captured_at or ev.submitted_at)
+        if ev.kind == "contractor_report" and ev.claimed_pct is not None:
+            events.append((when, 0, "reported", ev.milestone_id, ev.claimed_pct, ev.id))
+        elif ev.kind == "field_inspection" and ev.observed_pct is not None:
+            events.append((when, 1, "observed", ev.milestone_id, ev.observed_pct, ev.id))
+    for d, ev in db.execute(select(VerificationDecision, Evidence).join(Evidence, Evidence.id == VerificationDecision.evidence_id)
+                            .where(Evidence.project_id == p.id)):
+        if ev.milestone_id not in ids:
+            continue
+        pct = d.verified_pct if d.verified_pct is not None else (ev.observed_pct if ev.kind == "field_inspection" else ev.claimed_pct)
+        events.append((day(d.created_at), 2, "verified", ev.milestone_id, pct if d.decision == "verified" else None, d.id))
+    for f in db.scalars(select(FinancialRecord).where(FinancialRecord.project_id == p.id)):
+        if f.record_type in ("payment", "disbursement") and f.record_date:
+            events.append((f.record_date, 3, "paid", f.milestone_id, f.amount, f.id))
+    events.sort(key=lambda e: (e[0], e[1]))
+
+    cur = {"reported": {}, "observed": {}, "verified": {}}
+    paid = 0.0
+    pts: list[dict] = []
+    overall = lambda k: round(sum(weight[m] * v for m, v in cur[k].items() if v is not None) / total_w, 1)
+    start = p.planned_start or (events[0][0] if events else None)
+    if start:
+        pts.append({"date": start.isoformat(), "reported": 0, "observed": 0, "verified": 0, "paid": 0, "events": []})
+    for when, _, kind, mid, val, ref in events:
+        if kind == "paid":
+            paid += val
+        elif kind == "verified":
+            if val is not None:
+                cur["verified"][mid] = val
+        else:
+            cur[kind][mid] = val
+        point = {"date": when.isoformat(), "reported": overall("reported"), "observed": overall("observed"),
+                 "verified": overall("verified"), "paid": round(100 * paid / contract, 1) if contract else 0,
+                 "events": [{"kind": kind, "ref": ref}]}
+        if pts and pts[-1]["date"] == point["date"]:
+            point["events"] = pts[-1]["events"] + point["events"]
+            pts[-1] = point
+        else:
+            pts.append(point)
+
+    planned, acc = [], 0.0
+    if start:
+        planned.append({"date": start.isoformat(), "pct": 0})
+    for m in sorted((m for m in ms if m.due_date), key=lambda m: m.due_date):
+        acc += 100 * m.weight_pct / total_w
+        planned.append({"date": m.due_date.isoformat(), "pct": round(acc, 1)})
+
+    forecast = None
+    obs_pts = [e for e in events if e[2] == "observed"]
+    if start and obs_pts and pts:
+        last_obs_date = max(e[0] for e in obs_pts)
+        obs_now = next((x["observed"] for x in reversed(pts) if x["date"] <= last_obs_date.isoformat()), 0)
+        rep_now = pts[-1]["reported"]
+        elapsed = max(1, (last_obs_date - start).days)
+        if obs_now > 0:
+            days_total = elapsed * 100 / obs_now
+            proj = start + timedelta(days=round(days_total))
+            late = (proj - p.expected_completion).days if p.expected_completion else None
+            forecast = {
+                "basis": f"Independently observed {obs_now:.0f}% after {elapsed} days (to {last_obs_date.isoformat()}); "
+                         "assumes the same average rate continues. Contractor claims are not used.",
+                "observed_pct": obs_now, "reported_pct": rep_now,
+                "observed_rate_per_month": round(obs_now / elapsed * 30.4, 1),
+                "projected_completion": proj.isoformat(),
+                "expected_completion": p.expected_completion.isoformat() if p.expected_completion else None,
+                "days_late": late,
+            }
+    return {"start": start.isoformat() if start else None,
+            "expected_completion": p.expected_completion.isoformat() if p.expected_completion else None,
+            "points": pts, "planned": planned, "forecast": forecast,
+            "note": "Each line steps when a record arrives: reported = contractor claims (by capture date), observed = field "
+                    "inspections, verified = human decisions, paid = recorded payments as % of contract."}

@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from . import ai
-from .analysis import DEFAULT_RULES, RULE_DESCRIPTIONS, project_state, rules_for, run_rules
+from .analysis import DEFAULT_RULES, RULE_DESCRIPTIONS, payment_cap, project_state, rules_for, run_rules
 from .db import get_db
 from .models import (FIN_TYPES, ORG_TYPES, ROLES, AuditEvent, Discrepancy, Document, FinancialRecord, Membership,
                      Milestone, Organisation, Project, RuleSetting, User)
@@ -234,6 +234,8 @@ def list_projects(actor: Actor = Depends(current_actor), db: Session = Depends(g
         d["progress"] = st["progress"]
         d["finance"] = {k: st["finance"][k] for k in ("disbursed", "disbursed_pct_of_contract", "adjusted_contract_value")}
         d["measures"] = st["measures"]
+        d["gate"] = {k: st["release_gate"][k] for k in ("paid_ahead_of_verified", "paid_ahead_of_observed", "recommended_release", "held_claims")}
+        d["gate"]["holds"] = sum(1 for r in st["release_gate"]["milestones"] if r["status"] == "hold")
         out.append(d)
     return out
 
@@ -401,10 +403,28 @@ def _add_fin(db: Session, p: Project, actor: Actor, body: FinIn) -> FinancialRec
     return f
 
 
+class PaymentIn(FinIn):
+    override_reason: str = ""  # required to record a payment above the evidence-backed amount
+
+
 @router.post("/projects/{pid}/financial-records")
-def add_financial(pid: str, body: FinIn, actor: Actor = Depends(require_roles(*EDITORS)), db: Session = Depends(get_db)):
+def add_financial(pid: str, body: PaymentIn, actor: Actor = Depends(require_roles(*EDITORS)), db: Session = Depends(get_db)):
+    """Manual record entry. Payments pass through the release gate: above the evidence-backed amount
+    they need a written override reason, which is kept in the audit trail."""
     p = get_project_for(db, pid, actor)
-    f = _add_fin(db, p, actor, body)
+    reason = body.override_reason.strip()
+    fin = FinIn(**body.model_dump(exclude={"override_reason"}))
+    if fin.record_type in ("payment", "disbursement"):
+        cap = payment_cap(project_state(db, p), fin.milestone_id)
+        if cap is not None and fin.amount > cap + 0.5:
+            if not reason:
+                raise HTTPException(409, {"code": "payment_gate", "cap": cap, "amount": fin.amount,
+                                          "message": (f"Evidence supports releasing at most {cap:,.0f} {p.currency} against this milestone"
+                                                      if fin.milestone_id else "Payments not linked to a milestone are not evidence-backed")
+                                                     + ". Give an override reason to record it anyway; the override is audited."})
+            audit(db, actor, "payment.gate_override", "project", p.id, p.id,
+                  {"amount": fin.amount, "evidence_backed_cap": cap, "milestone_id": fin.milestone_id, "reason": reason})
+    f = _add_fin(db, p, actor, fin)
     run_rules(db, p, actor)
     db.commit()
     return fin_dict(f)
@@ -460,3 +480,21 @@ async def import_financial(pid: str, file: UploadFile = File(...), actor: Actor 
     run_rules(db, p, actor)
     db.commit()
     return {"created": created, "errors": errors, "source_document_id": doc.id}
+
+
+# ---------------------------------------------------------------- public demo summary (simulated projects only)
+
+@router.get("/public/demo")
+def public_demo(db: Session = Depends(get_db)):
+    """Unauthenticated headline figures for the landing page. Only projects flagged as simulated are exposed."""
+    out = []
+    for p in db.scalars(select(Project).where(Project.is_simulated.is_(True)).order_by(Project.created_at)):
+        st = project_state(db, p)
+        g = st["release_gate"]
+        out.append({"ref": p.ref, "name": p.name, "location": p.location_name, "currency": p.currency,
+                    "contract_value": st["finance"]["adjusted_contract_value"], "disbursed": st["finance"]["disbursed"],
+                    "disbursed_pct": st["finance"]["disbursed_pct_of_contract"], **st["progress"],
+                    "open_discrepancies": st["measures"]["evidence_consistency"]["open_discrepancies"],
+                    "paid_ahead_of_verified": g["paid_ahead_of_verified"], "paid_ahead_of_observed": g["paid_ahead_of_observed"],
+                    "holds": sum(1 for r in g["milestones"] if r["status"] == "hold")})
+    return {"projects": out}

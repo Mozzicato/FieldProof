@@ -100,6 +100,25 @@ def build_pdf(rec: dict) -> bytes:
         f"{me['evidence_completeness']['satisfied']}/{me['evidence_completeness']['required']} required items. "
         "This report records inconsistencies for investigation; it makes no finding of fraud or misconduct.", BODY))
 
+    v = rec.get("verification")
+    if v:
+        from reportlab.graphics.barcode.qr import QrCodeWidget
+        from reportlab.graphics.shapes import Drawing
+        q = QrCodeWidget(v["url"])
+        b = q.getBounds()
+        size = 24 * mm
+        dr = Drawing(size, size, transform=[size / (b[2] - b[0]), 0, 0, size / (b[3] - b[1]), 0, 0])
+        dr.add(q)
+        txt = Paragraph(
+            f"<b>Check this report is genuine.</b> Scan the code or open <font color='#2c5d84'>{_e(v['url'])}</font> and drop this PDF "
+            f"on the page. Its SHA-256 fingerprint was registered when it was issued; any change to the file breaks the match.<br/>"
+            f"Report ID <b>{_e(v['id'])}</b> · audit chain head at issue <font face='Courier'>{_e(v['audit_head'][:24])}…</font>", SMALL)
+        box = Table([[dr, txt]], colWidths=[28 * mm, W - 28 * mm])
+        box.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                 ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        s.append(Spacer(1, 6))
+        s.append(box)
+
     s.append(Paragraph("1. Project overview", H2))
     s.append(_kv([("Project ID / reference", f"{p['id']} / {p['ref']}"), ("Category", p["category"]),
                   ("Funding reference", p["funding_ref"]), ("Funder", p["funder"]), ("Implementing organisation", p["implementer"]),
@@ -132,6 +151,21 @@ def build_pdf(rec: dict) -> bytes:
     s.append(Paragraph(f"Disbursed {_money(cur, fn['disbursed'])}. Scheduled value of reported work {_money(cur, fn['schedule_value_reported'])}; "
                        f"of observed work {_money(cur, fn['schedule_value_observed'])}; of verified work {_money(cur, fn['schedule_value_verified'])}. "
                        + _e(fn["note"]), SMALL))
+
+    g = st["release_gate"]
+    s.append(Paragraph("Payment release gate (recommendation)", H2))
+    s.append(Paragraph(f"Paid ahead of verified work: <b>{_money(cur, g['paid_ahead_of_verified'])}</b>. Paid ahead of independent "
+                       f"field observation: <b>{_money(cur, g['paid_ahead_of_observed'])}</b>. Evidence-backed release available now: "
+                       f"<b>{_money(cur, g['recommended_release'])}</b>. Claims on hold: {_money(cur, g['held_claims'])}.", BODY))
+    rows = [["#", "Milestone", "Decision", "Claimed", "Verified", "Paid", "Release now", "Blockers"]]
+    for r in g["milestones"]:
+        if r["status"] == "not_scheduled":
+            continue
+        rows.append([r["seq"], r["name"], r["status"].replace("_", " ").upper(), f"{r['claimed_value']:,.0f}", f"{r['verified_value']:,.0f}",
+                     f"{r['paid']:,.0f}", f"{r['recommended_release']:,.0f}",
+                     "; ".join(f"{b['text'][:60]}{'…' if len(b['text']) > 60 else ''} ({b['ref']})" for b in r["blockers"][:3]) or "—"])
+    s.append(_table(rows, [7 * mm, 30 * mm, 17 * mm, 20 * mm, 20 * mm, 20 * mm, 18 * mm, 42 * mm]))
+    s.append(Paragraph(_e(g["note"]), SMALL))
 
     s.append(Paragraph("5-7. Milestone status: reported, observed and verified progress", H2))
     rows = [["#", "Milestone", "Weight", "Reported", "Observed", "Verified", "Paid / scheduled", "Outstanding evidence"]]

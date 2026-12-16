@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type Pin = { lat: number; lng: number; color: string; label: string; id?: string };
 
@@ -9,8 +9,13 @@ const STYLE = {
   sources: {
     osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256,
            attribution: "© OpenStreetMap contributors" },
+    sat: { type: "raster", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+           tileSize: 256, maxzoom: 18, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
   },
-  layers: [{ id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.6, "raster-contrast": -0.05 } }],
+  layers: [
+    { id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.6, "raster-contrast": -0.05 } },
+    { id: "sat", type: "raster", source: "sat", layout: { visibility: "none" } },
+  ],
 } as const;
 
 function circle(lat: number, lng: number, r: number) {
@@ -31,6 +36,7 @@ export default function SiteMap({ center, radius, pins = [], onPick, height = 30
   const map = useRef<any>(null);
   const markers = useRef<any[]>([]);
   const lib = useRef<any>(null);
+  const [sat, setSat] = useState(false);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
@@ -87,7 +93,24 @@ export default function SiteMap({ center, radius, pins = [], onPick, height = 30
     } else if (center) mp.jumpTo({ center: [center.lng, center.lat], zoom: Math.max(mp.getZoom(), 13) });
   }
 
+  useEffect(() => {
+    const mp = map.current;
+    if (!mp) return;
+    mp.setLayoutProperty("sat", "visibility", sat ? "visible" : "none");
+    mp.setLayoutProperty("osm", "visibility", sat ? "none" : "visible");
+  }, [sat]);
+
   useEffect(draw, [center?.lat, center?.lng, radius, JSON.stringify(pins)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={el} style={{ height }} className="w-full overflow-hidden rounded-[3px] border border-rule" />;
+  return (
+    <div className="relative">
+      <div ref={el} style={{ height }} className="w-full overflow-hidden rounded-[3px] border border-rule" />
+      <div className="absolute left-2 top-2 z-10 flex overflow-hidden rounded-[3px] border border-rule bg-sheet text-[11.5px] shadow-sm">
+        {[["Map", false], ["Satellite", true]].map(([l, v]) => (
+          <button key={l as string} type="button" onClick={() => setSat(v as boolean)}
+            className={`px-2 py-1 ${sat === v ? "bg-ink text-paper" : "text-ink-2 hover:bg-paper"}`}>{l as string}</button>
+        ))}
+      </div>
+    </div>
+  );
 }

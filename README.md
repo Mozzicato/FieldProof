@@ -64,7 +64,18 @@ The tests run against the seeded scenario and cover the PRD §19 acceptance crit
 - The PDF and CSV exports work.
 - Organisations can only see their own projects.
 
+## Beyond the PRD: what makes it stand out
+
+- **Payment release gate.** For each milestone, FieldProof recommends release, partial release or hold. Only human-verified work supports a release; field observation alone is "pending verification" and contractor claims alone support nothing. Open high or critical discrepancies and missing required evidence block a release. A manual payment above the evidence-backed amount is refused (`409 payment_gate`) unless an override reason is given, and that override goes into the audit trail. The dashboard shows ₦ paid ahead of verified work across the whole portfolio.
+- **Trend and forecast.** Reported, observed, verified and paid lines over time, plus the planned curve from milestone due dates. Completion is forecast from the independently observed rate only, never from claims. In the demo: 73.7% of the contract was paid before the first independent inspection, and the forecast is 447 days late.
+- **Voice field notes in Hausa, Yoruba, Igbo, Pidgin or English.** Whisper (`whisper-large-v3` on Groq) transcribes the note and the LLM turns it into a structured inspection draft: milestone, observed %, evidence items, issues. Nothing is saved until the field officer confirms it. The recording is attached as evidence and its SHA-256 is audited. A Pidgin sample is included (`frontend/public/samples`).
+- **Reports anyone can check.** Every PDF carries a QR code and a report ID. Its SHA-256 and the audit-chain head at the time of issue are registered. On the public `/verify` page, anyone can drop the PDF in: the browser hashes it locally and FieldProof confirms whether it is genuine and unaltered, still anchored in an intact audit chain, and whether newer reports exist.
+- **Story-led landing page and a guided judge tour.** Live headline figures come from the simulated project, with one-click entry as any role. A floating 9-step tour switches roles automatically and highlights each key moment.
+- **Satellite view.** Every site map can switch between street and satellite imagery.
+
 ## The 3-minute demo (PRD §12)
+
+Open the site and click **Take the 3-minute guided tour**. It walks through the steps below and switches roles for you.
 
 1. **Portfolio**: the healthcare centre shows 80% reported against 35% observed and 20% verified, with 74% of the contract already paid.
 2. **Project → Overview**: the assurance position states why the 80% claim isn't independently supported. The milestone ledger shows each claim next to the evidence and the payment.

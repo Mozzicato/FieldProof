@@ -162,14 +162,22 @@ function FinForm({ initial, onDone }: { initial?: any; onDone: () => void }) {
   const { p } = useProject();
   const [f, setF] = useState<any>({ record_type: "payment", amount: "", record_date: "", reference: "", description: "", milestone_id: "", source_document_id: "", ...initial });
   const [error, setError] = useState<string | null>(null);
-  const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const [gate, setGate] = useState<any>(null);
+  const [override, setOverride] = useState("");
+  const set = (k: string) => (e: any) => { setGate(null); setF({ ...f, [k]: e.target.value }); };
+  const isPay = ["payment", "disbursement"].includes(f.record_type);
+  const row = p.state.release_gate?.milestones.find((r: any) => r.milestone_id === f.milestone_id);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setError(null);
     try {
       await api(`/api/projects/${p.id}/financial-records`, { body: { ...f, amount: +f.amount, record_date: f.record_date || null, milestone_id: f.milestone_id || null,
-        source_document_id: f.source_document_id || null, import_method: initial ? "document" : "manual" } });
+        source_document_id: f.source_document_id || null, import_method: initial ? "document" : "manual", override_reason: gate ? override : "" } });
       onDone();
-    } catch (x: any) { setError(x.message); }
+    } catch (x: any) {
+      if (x.detail?.code === "payment_gate") setGate(x.detail);
+      else setError(x.message);
+    }
   }
   return (
     <form onSubmit={submit} className="space-y-3">
@@ -186,8 +194,25 @@ function FinForm({ initial, onDone }: { initial?: any; onDone: () => void }) {
         {p.milestones.map((m: any) => <option key={m.id} value={m.id}>{m.seq}. {m.name}</option>)}
       </select></Field>
       <Field label="Description"><input className="field" value={f.description} onChange={set("description")} /></Field>
+      {isPay && (
+        <div className="rounded-[3px] border border-rule bg-paper px-3 py-2 text-[12.5px]">
+          <span className="kicker mr-2">Release gate</span>
+          {!f.milestone_id ? <span className="text-high">Unlinked payments are not evidence-backed.</span>
+            : row ? <span>Evidence supports releasing <b className="text-verified">{money(row.recommended_release, p.currency)}</b> against this milestone ({human(row.status)}). {row.reason}</span>
+            : null}
+        </div>
+      )}
+      {gate && (
+        <div className="rounded-[3px] border border-critical/40 bg-critical/5 p-3 text-[13px]">
+          <div className="font-semibold text-critical">Payment held by the release gate</div>
+          <p className="mt-1">{gate.message}</p>
+          <Field label="Override reason (recorded in the audit trail)">
+            <textarea className="field mt-1" rows={2} value={override} onChange={(e) => setOverride(e.target.value)} required />
+          </Field>
+        </div>
+      )}
       <ErrorNote error={error} />
-      <button className="btn-ink">Save record</button>
+      <button className="btn-ink">{gate ? "Record with override" : "Save record"}</button>
     </form>
   );
 }
