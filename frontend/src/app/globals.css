@@ -1,0 +1,49 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* FieldProof — a ledger, not a dashboard toy.
+   Warm paper, ink, survey-orange for claims, field-green for verified. */
+@theme {
+  --color-paper: #f5f2eb;
+  --color-sheet: #fffdf8;
+  --color-ink: #14202b;
+  --color-ink-2: #3c4a56;
+  --color-mute: #6f7a83;
+  --color-rule: #ddd6c8;
+  --color-rule-2: #ebe5d8;
+  --color-claim: #c2620a;
+  --color-claim-soft: #f6e3cf;
+  --color-observed: #2c5d84;
+  --color-observed-soft: #dbe7f0;
+  --color-verified: #2f6b4f;
+  --color-verified-soft: #dcebe2;
+  --color-critical: #8f1d1d;
+  --color-high: #b4441a;
+  --color-medium: #9a6a06;
+  --color-low: #4d6b7a;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-serif: var(--font-plex-serif), Georgia, serif;
+}
+
+html, body { background: var(--color-paper); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
+
+.hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--color-claim) 0 2px, transparent 2px 6px);
+}
+.grain {
+  background-image: radial-gradient(rgba(20,32,43,.035) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+@utility field { @apply w-full rounded-[3px] border border-rule bg-sheet px-2.5 py-1.5 text-[13px] text-ink outline-none transition focus:border-ink-2 focus:ring-2 focus:ring-ink/10; }
+@utility label { @apply mb-1 block text-[11px] font-medium uppercase tracking-[.08em] text-mute; }
+@utility btn { @apply inline-flex items-center justify-center gap-1.5 rounded-[3px] border px-3 py-1.5 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-ink { @apply btn border-ink bg-ink text-paper hover:bg-ink-2; }
+@utility btn-line { @apply btn border-rule bg-sheet text-ink hover:border-ink-2; }
+@utility btn-claim { @apply btn border-claim bg-claim text-white hover:brightness-110; }
+@utility card { @apply rounded-[4px] border border-rule bg-sheet; }
+@utility id { @apply font-mono text-[11.5px] tracking-tight; }
+@utility kicker { @apply text-[10.5px] font-semibold uppercase tracking-[.14em] text-mute; }
+
+.maplibregl-ctrl-attrib { font-size: 10px; }

@@ -1,0 +1,24 @@
+# Render Blueprint for the FieldProof API (FastAPI).
+# Free plan: the filesystem is ephemeral, so SQLite data and uploads reset when the
+# instance restarts; the start command re-seeds the simulated demo scenario each time.
+# For a pilot, attach a persistent disk (paid plan) or set DATABASE_URL to Postgres.
+services:
+  - type: web
+    name: fieldproof-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python seed.py --if-empty && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: FIELDPROOF_SECRET
+        generateValue: true
+      - key: FIELDPROOF_CORS_REGEX
+        value: https://.*\.vercel\.app
+      - key: FIELDPROOF_CORS
+        value: http://localhost:3000
+      - key: ANTHROPIC_API_KEY
+        sync: false

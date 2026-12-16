@@ -1,0 +1,115 @@
+# FieldProof — Hackathon MVP
+
+**Prove what was promised. Verify what was delivered.**
+
+FieldProof is a project-delivery assurance platform for development funders, monitors and assurance teams. It connects four things for each project: the approved scope and budget, the contract and payments, field evidence, and post-completion use. It then flags where they disagree. Product requirements are in [prd.md](prd.md).
+
+> The demo project is **fictional and labelled as simulated data** throughout the UI and the PDF report (PRD §12).
+
+## Run it
+
+Requirements: Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
+
+```bash
+# 1. Backend (FastAPI, port 8000)
+cd backend
+uv venv .venv --python 3.12
+uv pip install --python .venv -r requirements.txt
+.venv/Scripts/python seed.py          # macOS/Linux: .venv/bin/python seed.py — wipes local data and seeds the PRD §12 scenario
+.venv/Scripts/python -m uvicorn app.main:app --port 8000
+
+# 2. Frontend (Next.js, port 3000)
+cd frontend
+npm install
+npm run dev                           # or: npm run build && npm start
+```
+
+Open http://localhost:3000. The sign-in page has one-click demo accounts (password `fieldproof-demo`):
+
+| Account | Role |
+|---|---|
+| amaka@northbridge.demo | Portfolio Manager (funder) |
+| ibrahim@sahelbuild.demo | Project Manager (contractor) |
+| grace@sentinel.demo | Field Officer (independent monitor) |
+| daniel@clearview.demo | Independent Verifier (assurance firm) |
+| admin@northbridge.demo | Organisation Admin (funder) |
+
+### Claude (optional)
+
+The investigation assistant, photo-vs-milestone comparison and document extraction use Claude (`claude-opus-5-5` by default; set `FIELDPROOF_MODEL` to change it). To turn them on, give the backend credentials before you start it:
+
+```bash
+ant auth login          # or set ANTHROPIC_API_KEY
+```
+
+If no credentials are found, the app runs in **rules mode**. The assistant then builds its answer from the rule engine and the project records, and it still cites every record. Set `FIELDPROOF_AI=off` to force rules mode.
+
+### Tests
+
+```bash
+cd backend && .venv/Scripts/python -m pytest -q
+```
+
+The tests run against the seeded scenario and cover the PRD §19 acceptance criteria:
+
+- Reported, observed and verified progress are kept separate.
+- Every seeded discrepancy is detected.
+- Every piece of evidence is attributed and linked to a milestone.
+- A contractor can't verify its own work or submit an inspection.
+- Repeated offline submissions are not duplicated.
+- Resolving a discrepancy needs notes, and the audit chain stays intact.
+- Assistant statements cite their records.
+- The PDF and CSV exports work.
+- Organisations can only see their own projects.
+
+## The 3-minute demo (PRD §12)
+
+1. **Portfolio**: the healthcare centre shows 80% reported against 35% observed and 20% verified, with 74% of the contract already paid.
+2. **Project → Overview**: the assurance position states why the 80% claim isn't independently supported. The milestone ledger shows each claim next to the evidence and the payment.
+3. **Discrepancies**: 13 rule-detected findings, including:
+   - a critical gap between reported and observed progress
+   - a roofing photo reused from another project (perceptual hash)
+   - contractor GPS 3.9 km from the site
+   - a payment that isn't linked to any milestone
+   - payments made ahead of the evidence
+   - required evidence that is missing
+
+   Open one, assign Zainab or Daniel (Clearview) as independent reviewer, and add notes.
+4. **Investigate**: ask *"Explain which records contradict one another."* Each statement is labelled as a verified fact, a reported claim, missing information or a recommendation, and its record IDs open the source record.
+5. As **Daniel**, open the **Verification queue**, review the structural inspection and record a decision. The verified % updates.
+6. Click **Assurance report (PDF)**. It covers the 12 sections required by FR-10, with evidence references, SHA-256 file hashes and the audit trail with a chain-integrity check.
+
+## What's built (against the PRD)
+
+| PRD | Implementation |
+|---|---|
+| FR-01 orgs & roles | Organisation registration, member invitations, 6 roles. Access is limited to orgs attached to a project. Separation of duties: delivery orgs can't verify their own work or file "independent" inspections. Admin activity log. |
+| FR-02 project identity | `PRJ-` ID plus a human reference `FP-YYYY-NNNN`. A project with the same name, location and contract reference is rejected. Funder, implementer, contractor, monitor and assurance parties are recorded. |
+| FR-03 milestones | Scope weight, scheduled payment, completion criteria, required evidence. Reported % changes only through an attributable progress report. |
+| FR-04 finance | Manual entry, CSV/Excel import (the file is kept as the source document), AI extraction from documents with page and quote, confirmed by a person. Reconciliation follows the payment schedule (disbursement % is never treated as physical %). |
+| FR-05 evidence | Photos and files, GPS (device or EXIF), timestamps, milestone link, required-evidence tagging. Provenance is kept in separate layers: user-entered, server-recorded, extracted metadata, AI-generated, human decision. Originals are content-addressed and never overwritten. |
+| FR-06 verification | Queue, the six FR-06 checks, all six statuses, notes required for negative decisions. Only people can issue decisions. |
+| FR-07 AI | Investigation assistant with typed, cited statements (uncited "facts" are downgraded). Background photo-vs-milestone comparison, labelled as unverified. Document extraction. Duplicate-image and location checks. |
+| FR-08 discrepancies | 8 rules (R1–R8) plus AI signals. All 8 categories and 4 severities. Severity comes from documented rules with a stated basis, and reviewers can adjust it. Findings refresh themselves until a person takes them on. |
+| FR-09 handover & use | Handover with certificate and verification, utilisation checks, beneficiary feedback (consent required). Handover without a certificate and handover with no follow-up check are both flagged. |
+| FR-10 reports | PDF with the 12 sections and the audit appendix. CSV exports of milestones, finance, evidence, discrepancies and decisions. |
+| NFR-01/02 | Hash-chained, append-only audit trail with integrity check. Idempotent submissions (`client_submission_id`). Original timestamps kept. |
+| NFR-03 offline | Field capture saves to an IndexedDB outbox and syncs when back online; the server de-duplicates. |
+| §10 risk logic | Completeness, consistency and verification confidence are reported separately. No fraud score. All thresholds can be changed under Organisation → Discrepancy rules. |
+
+### MVP simplifications
+
+These are deliberate shortcuts for the hackathon:
+
+- **Database**: SQLite by default. Set `DATABASE_URL` for PostgreSQL. PostGIS isn't needed yet, because distance is computed with haversine.
+- **Auth**: built-in PBKDF2 passwords and HMAC tokens instead of Supabase Auth. Invited users get a temporary password rather than an email invite.
+- **Background work**: FastAPI background tasks instead of Celery.
+- **AI photo checks**: these need Claude credentials. Duplicate detection does not need them.
+
+## Layout
+
+```
+backend/   FastAPI app (app/), seed.py, tests/
+frontend/  Next.js 16 app router UI (src/app, src/components, src/lib)
+prd.md     Product requirements
+```

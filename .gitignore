@@ -1,0 +1,25 @@
+# secrets
+.env
+.env.*
+!.env.example
+**/.secret_key
+
+# python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/fieldproof.db*
+backend/storage/
+
+# node / next
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+frontend/public/maplibre-gl-worker.mjs
+.vercel
+
+# os / editor
+.DS_Store
+Thumbs.db

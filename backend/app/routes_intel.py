@@ -1,0 +1,218 @@
+"""Investigation assistant, audit history and assurance reports (FR-07F, FR-10, NFR-01 audit)."""
+import csv
+import io
+import re
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import ai
+from .analysis import project_state
+from .db import get_db
+from .models import (AuditEvent, Discrepancy, Document, Evidence, FinancialRecord, Handover, Project, UtilisationCheck,
+                     VerificationDecision)
+from .report import build_pdf
+from .security import Actor, audit, current_actor, get_project_for, verify_chain
+from .serial import (decision_dict, discrepancy_dict, document_dict, evidence_dict, fin_dict, handover_dict,
+                     milestone_dict, project_dict, utilisation_dict)
+
+router = APIRouter(prefix="/api")
+
+
+def gather(db: Session, p: Project) -> dict:
+    """Everything known about a project, keyed by record ID. Feeds the assistant and the report."""
+    ev = list(db.scalars(select(Evidence).where(Evidence.project_id == p.id).order_by(Evidence.submitted_at)))
+    return {
+        "project": project_dict(db, p),
+        "state": project_state(db, p),
+        "milestones": [milestone_dict(m) for m in p.milestones],
+        "financial_records": [fin_dict(f) for f in db.scalars(select(FinancialRecord).where(FinancialRecord.project_id == p.id)
+                                                              .order_by(FinancialRecord.record_date))],
+        "evidence": [evidence_dict(db, e) for e in ev],
+        "discrepancies": [discrepancy_dict(db, d) for d in db.scalars(select(Discrepancy).where(Discrepancy.project_id == p.id))],
+        "documents": [document_dict(d) for d in db.scalars(select(Document).where(Document.project_id == p.id))],
+        "handovers": [handover_dict(db, h) for h in db.scalars(select(Handover).where(Handover.project_id == p.id))],
+        "utilisation_checks": [utilisation_dict(db, u) for u in db.scalars(select(UtilisationCheck).where(UtilisationCheck.project_id == p.id))],
+    }
+
+
+def _ai_records(rec: dict) -> dict:
+    """Compact view for the model: drop hashes and bulky provenance it does not need."""
+    ev = []
+    for e in rec["evidence"]:
+        ev.append({k: e[k] for k in ("id", "milestone_id", "kind", "submitter", "submitter_org", "description", "claimed_pct",
+                                     "observed_pct", "satisfies", "status", "lat", "lng", "distance_from_site_m",
+                                     "captured_at", "submitted_at")}
+                  | {"files": [f["document_id"] for f in e["files"]],
+                     "ai_observation_unverified": (e["ai_observations"] or {}).get("summary"),
+                     "decisions": [{k: d[k] for k in ("id", "reviewer", "decision", "verified_pct", "notes", "created_at")}
+                                   for d in e["decisions"]]})
+    docs = [{k: d[k] for k in ("id", "kind", "filename", "uploaded_at")} for d in rec["documents"] if d["kind"] != "evidence_media"]
+    proj = {k: v for k, v in rec["project"].items() if k not in ("identity",)}
+    return {"project": proj, "computed_state": rec["state"], "milestones": rec["milestones"],
+            "financial_records": rec["financial_records"], "evidence": ev, "discrepancies": rec["discrepancies"],
+            "documents": docs, "handovers": rec["handovers"], "utilisation_checks": rec["utilisation_checks"]}
+
+
+_ID_RE = re.compile(r"\b(?:PRJ|MS|EV|FIN|DOC|VD|DSC|HO|UC|EF)-[0-9A-F]{8}\b")
+
+
+def _known_ids(records: dict) -> set[str]:
+    import json
+    return set(_ID_RE.findall(json.dumps(records, default=str)))
+
+
+def fallback_answer(rec: dict, question: str) -> dict:
+    """Deterministic answer built from rules and records, used when Claude is unavailable."""
+    st, p = rec["state"], rec["project"]
+    q = question.lower()
+    cur = p["currency"]
+    out = []
+    pr, fn = st["progress"], st["finance"]
+    out.append({"type": "verified_fact", "record_refs": [p["id"]],
+                "text": f"Approved budget {cur} {p['approved_budget']:,.0f}; contract value {cur} {p['contract_value']:,.0f}."})
+    pay_ids = [f["id"] for f in rec["financial_records"] if f["record_type"] in ("payment", "disbursement")]
+    out.append({"type": "reported_claim", "record_refs": pay_ids,
+                "text": f"Recorded disbursements total {cur} {fn['disbursed']:,.0f} ({fn['disbursed_pct_of_contract']}% of the adjusted contract value). "
+                        "These are recorded transactions, not independently confirmed bank disbursements."})
+    claims = [e for e in rec["evidence"] if e["kind"] == "contractor_report"]
+    out.append({"type": "reported_claim", "record_refs": [e["id"] for e in claims],
+                "text": f"Contractor/implementer reports put overall completion at {pr['reported_pct']}%."})
+    inspections = [e for e in rec["evidence"] if e["kind"] == "field_inspection"]
+    if inspections:
+        out.append({"type": "reported_claim", "record_refs": [e["id"] for e in inspections],
+                    "text": f"Independent field inspections observed {pr['observed_pct']}% overall; this is independent of the contractor "
+                            f"but only {pr['verified_pct']}% is supported by human verification decisions."})
+    vds = [d["id"] for e in rec["evidence"] for d in e["decisions"] if d["decision"] == "verified"]
+    if vds:
+        out.append({"type": "verified_fact", "record_refs": vds,
+                    "text": f"{len(vds)} evidence submission(s) carry a human 'verified' decision."})
+    for m in st["milestones"]:
+        if m["name"].lower() in q or m["id"].lower() in q or not any(x["name"].lower() in q for x in st["milestones"]):
+            if m["reported_pct"] and m["observed_pct"] is not None and m["reported_pct"] - m["observed_pct"] > 0:
+                out.append({"type": "reported_claim", "record_refs": [m["id"], m["observed_ref"]],
+                            "text": f"'{m['name']}': reported {m['reported_pct']:.0f}% vs observed {m['observed_pct']:.0f}%."})
+    for o in st["outstanding_evidence"]:
+        out.append({"type": "missing_information", "record_refs": [o["milestone_id"]],
+                    "text": f"Missing for '{o['milestone']}': {o['item']}."})
+    for d in [d for d in rec["discrepancies"] if d["status"] not in ("resolved", "dismissed")][:6]:
+        out.append({"type": "analytical_recommendation", "record_refs": [d["id"], *d["evidence_refs"][:3]],
+                    "text": f"Open {d['severity']} discrepancy: {d['title']}. Investigate before the related claim is accepted."})
+    out.append({"type": "analytical_recommendation", "record_refs": [],
+                "text": "Before the project can be marked verified: obtain the outstanding evidence, have an independent verifier "
+                        "review each field inspection, and resolve open discrepancies with documented notes."})
+    gap = pr["reported_pct"] - pr["observed_pct"]
+    summary = (f"Reported completion is {pr['reported_pct']}% while independent inspection supports {pr['observed_pct']}% "
+               f"({pr['verified_pct']}% human-verified); {fn['disbursed_pct_of_contract']}% of the contract value has been disbursed. "
+               + (f"The {gap:.0f}-point gap means the completion claim is not yet independently supported." if gap > 0 else ""))
+    return {"summary": summary, "statements": out}
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/projects/{pid}/assistant")
+def ask(pid: str, body: AskIn, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    p = get_project_for(db, pid, actor)
+    if actor.role not in ("org_admin", "portfolio_manager", "verifier", "field_officer", "viewer", "project_manager"):
+        raise HTTPException(403)
+    rec = gather(db, p)
+    records = _ai_records(rec)
+    engine, error = "rules", None
+    if ai.ai_enabled():
+        try:
+            result = ai.ask_assistant(records, body.question)
+            engine = f"claude:{ai.MODEL}"
+        except Exception as e:
+            error = str(e)[:300]
+            result = fallback_answer(rec, body.question)
+    else:
+        result = fallback_answer(rec, body.question)
+    known = _known_ids(records)
+    for s in result["statements"]:
+        refs = s.get("record_refs", [])
+        s["record_refs"] = [r for r in refs if r in known]
+        s["unresolved_refs"] = [r for r in refs if r not in known]
+        if not s["record_refs"] and s["type"] in ("verified_fact", "reported_claim"):
+            s["type"] = "analytical_recommendation"  # never present an uncited statement as fact
+            s["downgraded"] = True
+    result.update({"engine": engine, "engine_error": error, "question": body.question, "asked_at": datetime.now().isoformat()})
+    audit(db, actor, "assistant.query", "project", p.id, p.id, {"question": body.question, "engine": engine,
+                                                                "statements": len(result["statements"])})
+    db.commit()
+    return result
+
+
+# ---------------------------------------------------------------- audit
+
+@router.get("/projects/{pid}/audit")
+def project_audit(pid: str, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    p = get_project_for(db, pid, actor)
+    rows = db.scalars(select(AuditEvent).where(AuditEvent.project_id == p.id).order_by(AuditEvent.seq.desc()))
+    return {"chain": verify_chain(db),
+            "events": [{"seq": e.seq, "ts": e.ts.isoformat(), "actor": e.actor_name, "action": e.action,
+                        "entity_type": e.entity_type, "entity_id": e.entity_id, "data": e.data, "hash": e.hash,
+                        "prev_hash": e.prev_hash} for e in rows]}
+
+
+@router.get("/audit/verify")
+def audit_verify(actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    return verify_chain(db)
+
+
+# ---------------------------------------------------------------- reports
+
+@router.get("/projects/{pid}/report.pdf")
+def report_pdf(pid: str, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    p = get_project_for(db, pid, actor)
+    rec = gather(db, p)
+    rec["audit"] = [{"seq": e.seq, "ts": e.ts.isoformat(), "actor": e.actor_name, "action": e.action, "entity_id": e.entity_id}
+                    for e in db.scalars(select(AuditEvent).where(AuditEvent.project_id == p.id).order_by(AuditEvent.seq))]
+    rec["chain"] = verify_chain(db)
+    rec["generated_by"] = f"{actor.user.name} ({actor.org_name})"
+    pdf = build_pdf(rec)
+    audit(db, actor, "report.generated", "project", p.id, p.id, {"format": "pdf", "bytes": len(pdf)})
+    db.commit()
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{p.ref}-assurance-report.pdf"'})
+
+
+CSV_KINDS = ("milestones", "financial_records", "evidence", "discrepancies", "decisions")
+
+
+@router.get("/projects/{pid}/export/{kind}.csv")
+def export_csv(pid: str, kind: str, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    p = get_project_for(db, pid, actor)
+    if kind not in CSV_KINDS:
+        raise HTTPException(404, f"kind must be one of {CSV_KINDS}")
+    st = project_state(db, p)
+    if kind == "milestones":
+        rows = [{k: m[k] for k in ("id", "seq", "name", "weight_pct", "payment_amount", "paid_amount", "reported_pct",
+                                   "observed_pct", "observed_ref", "verified_pct", "verified_ref")}
+                | {"outstanding_evidence": "; ".join(m["outstanding_evidence"])} for m in st["milestones"]]
+    elif kind == "financial_records":
+        rows = [fin_dict(f) for f in db.scalars(select(FinancialRecord).where(FinancialRecord.project_id == p.id))]
+    elif kind == "evidence":
+        rows = [{k: v for k, v in evidence_dict(db, e, False).items() if k not in ("provenance", "files", "ai_observations")}
+                | {"files": "; ".join(f["document_id"] + ":" + f["sha256"] for f in evidence_dict(db, e, False)["files"])}
+                for e in db.scalars(select(Evidence).where(Evidence.project_id == p.id))]
+    elif kind == "discrepancies":
+        rows = [discrepancy_dict(db, d) for d in db.scalars(select(Discrepancy).where(Discrepancy.project_id == p.id))]
+    else:
+        rows = [decision_dict(db, d) for d in db.scalars(select(VerificationDecision).join(Evidence, Evidence.id == VerificationDecision.evidence_id)
+                                                         .where(Evidence.project_id == p.id))]
+    buf = io.StringIO()
+    if rows:
+        w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: ("; ".join(map(str, v)) if isinstance(v, list) else v) for k, v in r.items()})
+    audit(db, actor, "report.exported", "project", p.id, p.id, {"format": "csv", "kind": kind, "rows": len(rows)})
+    db.commit()
+    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="{p.ref}-{kind}.csv"'})
