@@ -1,52 +1,115 @@
-"""AI-assisted evidence intelligence (FR-07), powered by Claude.
+"""AI-assisted evidence intelligence (FR-07).
+
+Providers (FIELDPROOF_AI_PROVIDER = groq | claude | auto; auto prefers Groq when GROQ_API_KEY is set):
+- Groq (OpenAI-compatible API): text model GROQ_MODEL (default openai/gpt-oss-120b),
+  vision model GROQ_VISION_MODEL (default qwen/qwen3.8-27b).
+- Claude: FIELDPROOF_MODEL (default claude-opus-5-5) via the Anthropic SDK.
 
 Every capability here produces *suggestions* that are stored and labelled as
 AI-generated. AI never issues verification decisions or sets severity.
-
-If no Claude credentials are configured, the investigation assistant falls
-back to a deterministic, rule-derived answer so the product still works
-offline; the response says which engine produced it.
+With no provider configured, the investigation assistant falls back to a
+deterministic, rule-derived answer; the response says which engine produced it.
 """
 import base64
 import json
 import logging
 import os
 
+import httpx
+
 from .storage import file_path
 
 log = logging.getLogger("fieldproof.ai")
 
-MODEL = os.environ.get("FIELDPROOF_MODEL", "claude-opus-5-5")
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
+CLAUDE_MODEL = os.environ.get("FIELDPROOF_MODEL", "claude-opus-5-5")
 
-_client = None
+_claude = None
 
 
-def client():
-    global _client
-    if _client is None:
+def _claude_client():
+    global _claude
+    if _claude is None:
         try:
             import anthropic
             c = anthropic.Anthropic()
             # Credentials resolve from ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
-            _client = c if (c.api_key or c.auth_token or c.credentials) else False
-            if not _client:
-                log.warning("No Claude credentials found; AI features use rule-based fallbacks")
-        except Exception as e:  # no credentials / SDK problem
+            _claude = c if (c.api_key or c.auth_token or c.credentials) else False
+        except Exception as e:
             log.warning("Claude client unavailable: %s", e)
-            _client = False
-    return _client or None
+            _claude = False
+    return _claude or None
+
+
+def provider() -> str | None:
+    if os.environ.get("FIELDPROOF_AI", "").lower() == "off":
+        return None
+    choice = os.environ.get("FIELDPROOF_AI_PROVIDER", "auto").lower()
+    if choice in ("groq", "auto") and os.environ.get("GROQ_API_KEY"):
+        return "groq"
+    if choice in ("claude", "auto") and _claude_client():
+        return "claude"
+    return None
 
 
 def ai_enabled() -> bool:
-    if os.environ.get("FIELDPROOF_AI", "").lower() == "off":
-        return False
-    return client() is not None
+    return provider() is not None
 
 
-def _structured(system: str, content: list | str, schema: dict, effort: str = "medium", max_tokens: int = 16000) -> dict:
-    c = client()
-    resp = c.beta.messages.create(
-        model=MODEL,
+def model_label(vision: bool = False) -> str:
+    p = provider()
+    if p == "groq":
+        return f"groq:{GROQ_VISION_MODEL if vision else GROQ_MODEL}"
+    if p == "claude":
+        return f"claude:{CLAUDE_MODEL}"
+    return "rules"
+
+
+MODEL = model_label()  # label shown in health/assistant responses
+
+
+def _structured(system: str, text: str, schema: dict, images: list[tuple[str, bytes]] = (),
+                effort: str = "medium", max_tokens: int = 16000) -> dict:
+    p = provider()
+    if p == "groq":
+        return _groq(system, text, schema, images)
+    if p == "claude":
+        return _claude_call(system, text, schema, images, effort, max_tokens)
+    raise RuntimeError("No AI provider configured")
+
+
+def _groq(system: str, text: str, schema: dict, images) -> dict:
+    content: list | str = text
+    if images:
+        content = [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{base64.standard_b64encode(b).decode()}"}}
+                   for m, b in images] + [{"type": "text", "text": text}]
+    body = {
+        "model": GROQ_VISION_MODEL if images else GROQ_MODEL,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "fieldproof_output", "schema": schema, "strict": True}},
+        "temperature": 0.2,
+        "max_completion_tokens": int(os.environ.get("GROQ_MAX_TOKENS", "2500")),
+    }
+    r = httpx.post(GROQ_URL, json=body, timeout=120,
+                   headers={"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"})
+    if r.status_code >= 400:
+        raise RuntimeError(f"Groq API {r.status_code}: {r.text[:300]}")
+    choice = r.json()["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise RuntimeError("The model response was truncated")
+    return json.loads(choice["message"]["content"])
+
+
+def _claude_call(system: str, text: str, schema: dict, images, effort: str, max_tokens: int) -> dict:
+    content: list | str = text
+    if images:
+        content = [{"type": "image", "source": {"type": "base64", "media_type": m,
+                                                "data": base64.standard_b64encode(b).decode()}} for m, b in images]
+        content.append({"type": "text", "text": text})
+    resp = _claude_client().beta.messages.create(
+        model=CLAUDE_MODEL,
         max_tokens=max_tokens,
         system=system,
         messages=[{"role": "user", "content": content}],
@@ -58,8 +121,7 @@ def _structured(system: str, content: list | str, schema: dict, effort: str = "m
         raise RuntimeError("The model declined this request")
     if resp.stop_reason == "max_tokens":
         raise RuntimeError("The model response was truncated")
-    text = next(b.text for b in resp.content if b.type == "text")
-    return json.loads(text)
+    return json.loads(next(b.text for b in resp.content if b.type == "text"))
 
 
 # ---------------------------------------------------------------- F. investigation assistant
@@ -106,7 +168,7 @@ How to answer:
 
 
 def ask_assistant(records: dict, question: str) -> dict:
-    content = (f"<records>\n{json.dumps(records, indent=1, default=str)}\n</records>\n\n"
+    content = (f"<records>\n{json.dumps(records, separators=(',', ':'), default=str)}\n</records>\n\n"
                f"<question>{question}</question>")
     return _structured(ASSISTANT_SYSTEM, content, ASSISTANT_SCHEMA, effort="medium")
 
@@ -133,18 +195,12 @@ Describe only what is visible. Do not guess at things outside the frame, and do 
 
 
 def assess_evidence(milestone: dict, claim: dict, images: list[tuple[str, bytes]]) -> dict:
-    content: list = []
-    for mime, data in images[:4]:
-        if mime not in ("image/jpeg", "image/png", "image/gif", "image/webp"):
-            continue
-        content.append({"type": "image", "source": {"type": "base64", "media_type": mime,
-                                                     "data": base64.standard_b64encode(data).decode()}})
-    if not content:
+    imgs = [(m, d) for m, d in images[:4] if m in ("image/jpeg", "image/png", "image/gif", "image/webp")]
+    if not imgs:
         raise ValueError("no supported images")
-    content.append({"type": "text", "text": (
-        f"Milestone: {json.dumps(milestone)}\nSubmission claim: {json.dumps(claim)}\n\n"
-        "Does the visible evidence support the claimed milestone progress?")})
-    return _structured(EVIDENCE_SYSTEM, content, EVIDENCE_SCHEMA, effort="low", max_tokens=4000)
+    text = (f"Milestone: {json.dumps(milestone)}\nSubmission claim: {json.dumps(claim)}\n\n"
+            "Does the visible evidence support the claimed milestone progress?")
+    return _structured(EVIDENCE_SYSTEM, text, EVIDENCE_SCHEMA, images=imgs, effort="low", max_tokens=4000)
 
 
 # ---------------------------------------------------------------- A. document intelligence
@@ -209,11 +265,8 @@ def extract_document(doc) -> dict:
     elif doc.mime.startswith("text/") or doc.filename.lower().endswith((".txt", ".csv", ".md")):
         content = f"<document filename=\"{doc.filename}\">\n<page number=\"1\">\n{file_path(doc).read_text(errors='replace')}\n</page>\n</document>"
     elif doc.mime in ("image/jpeg", "image/png", "image/webp"):
-        content = [
-            {"type": "image", "source": {"type": "base64", "media_type": doc.mime,
-                                         "data": base64.standard_b64encode(file_path(doc).read_bytes()).decode()}},
-            {"type": "text", "text": f"Document image: {doc.filename} (treat as page 1)."},
-        ]
+        return _structured(EXTRACT_SYSTEM, f"Document image: {doc.filename} (treat as page 1).", EXTRACT_SCHEMA,
+                           images=[(doc.mime, file_path(doc).read_bytes())], effort="low")
     else:
         raise ValueError("Unsupported document type for extraction")
     return _structured(EXTRACT_SYSTEM, content, EXTRACT_SCHEMA, effort="low")

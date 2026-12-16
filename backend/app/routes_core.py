@@ -364,7 +364,7 @@ def extract_document(did: str, actor: Actor = Depends(require_roles(*EDITORS, "v
     except Exception as e:
         raise HTTPException(503, f"AI extraction unavailable: {e}")
     result["_label"] = "AI-generated extraction. Values must be confirmed by a person before they become records."
-    result["_model"] = ai.MODEL
+    result["_model"] = ai.model_label()
     d.extraction = result
     audit(db, actor, "document.extracted", "document", d.id, p.id, {"fields": len(result.get("fields", [])),
                                                                     "suggestions": len(result.get("suggested_financial_records", []))})

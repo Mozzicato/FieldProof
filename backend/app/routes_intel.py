@@ -40,22 +40,41 @@ def gather(db: Session, p: Project) -> dict:
     }
 
 
+def _pick(d: dict, keys) -> dict:
+    return {k: d[k] for k in keys if d.get(k) not in (None, "", [], {})}
+
+
 def _ai_records(rec: dict) -> dict:
-    """Compact view for the model: drop hashes and bulky provenance it does not need."""
+    """Compact view for the model (fits small-context / low-TPM tiers): only the fields needed to reason and cite."""
+    st, p = rec["state"], rec["project"]
+    cut = lambda s, n=160: (s or "")[:n]
     ev = []
     for e in rec["evidence"]:
-        ev.append({k: e[k] for k in ("id", "milestone_id", "kind", "submitter", "submitter_org", "description", "claimed_pct",
-                                     "observed_pct", "satisfies", "status", "lat", "lng", "distance_from_site_m",
-                                     "captured_at", "submitted_at")}
-                  | {"files": [f["document_id"] for f in e["files"]],
-                     "ai_observation_unverified": (e["ai_observations"] or {}).get("summary"),
-                     "decisions": [{k: d[k] for k in ("id", "reviewer", "decision", "verified_pct", "notes", "created_at")}
-                                   for d in e["decisions"]]})
-    docs = [{k: d[k] for k in ("id", "kind", "filename", "uploaded_at")} for d in rec["documents"] if d["kind"] != "evidence_media"]
-    proj = {k: v for k, v in rec["project"].items() if k not in ("identity",)}
-    return {"project": proj, "computed_state": rec["state"], "milestones": rec["milestones"],
-            "financial_records": rec["financial_records"], "evidence": ev, "discrepancies": rec["discrepancies"],
-            "documents": docs, "handovers": rec["handovers"], "utilisation_checks": rec["utilisation_checks"]}
+        ev.append(_pick(e, ("id", "milestone_id", "kind", "submitter_org", "claimed_pct", "observed_pct", "satisfies",
+                            "status", "distance_from_site_m"))
+                  | {"note": cut(e["description"]), "files": [f["document_id"] for f in e["files"]]}
+                  | ({"ai_unverified": cut((e["ai_observations"] or {}).get("summary"), 200)} if (e["ai_observations"] or {}).get("summary") else {})
+                  | ({"decisions": [_pick(d, ("id", "reviewer", "decision", "verified_pct", "notes")) for d in e["decisions"]]} if e["decisions"] else {}))
+    milestones = [_pick(m, ("id", "seq", "name", "weight_pct", "payment_amount", "paid_amount", "payment_refs", "reported_pct",
+                            "observed_pct", "observed_ref", "verified_pct", "verified_ref", "outstanding_evidence"))
+                  for m in st["milestones"]]
+    return {
+        "project": _pick(p, ("id", "ref", "name", "currency", "approved_budget", "contract_value", "location_name", "lat", "lng",
+                             "site_radius_m", "funder", "implementer", "contractor", "monitor", "lifecycle_stage", "handover_status",
+                             "expected_completion")) | {"approved_scope": cut(p["approved_scope"], 300)},
+        "progress": {k: v for k, v in st["progress"].items() if k != "note"},
+        "finance": {k: v for k, v in st["finance"].items() if k != "note"},
+        "milestones": milestones,
+        "financial_records": [_pick(f, ("id", "record_type", "amount", "record_date", "milestone_id", "reference", "source_document_id"))
+                              for f in rec["financial_records"]],
+        "evidence": ev,
+        "discrepancies": [_pick(d, ("id", "severity", "status", "category", "milestone_id", "title", "evidence_refs", "assignee"))
+                          for d in rec["discrepancies"] if d["status"] != "dismissed"],
+        "documents": [_pick(d, ("id", "kind", "filename")) for d in rec["documents"] if d["kind"] != "evidence_media"],
+        "handovers": [_pick(h, ("id", "handover_date", "receiving_institution", "document_id", "verified_by")) for h in rec["handovers"]],
+        "utilisation_checks": [_pick(u, ("id", "check_date", "operational_status", "observations")) for u in rec["utilisation_checks"]],
+        "note": "progress: reported=contractor claims; observed=independent field inspection; verified=human decision only.",
+    }
 
 
 _ID_RE = re.compile(r"\b(?:PRJ|MS|EV|FIN|DOC|VD|DSC|HO|UC|EF)-[0-9A-F]{8}\b")
@@ -127,7 +146,7 @@ def ask(pid: str, body: AskIn, actor: Actor = Depends(current_actor), db: Sessio
     if ai.ai_enabled():
         try:
             result = ai.ask_assistant(records, body.question)
-            engine = f"claude:{ai.MODEL}"
+            engine = ai.model_label()
         except Exception as e:
             error = str(e)[:300]
             result = fallback_answer(rec, body.question)

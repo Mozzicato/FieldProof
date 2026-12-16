@@ -34,13 +34,15 @@ Open http://localhost:3000. The sign-in page has one-click demo accounts (passwo
 | daniel@clearview.demo | Independent Verifier (assurance firm) |
 | admin@northbridge.demo | Organisation Admin (funder) |
 
-### Claude (optional)
+### AI (optional): Groq or Claude
 
-The investigation assistant, photo-vs-milestone comparison and document extraction use Claude (`claude-opus-5-5` by default; set `FIELDPROOF_MODEL` to change it). To turn them on, give the backend credentials before you start it:
+The investigation assistant, photo-vs-milestone comparison and document extraction use **Groq** by default (`openai/gpt-oss-120b` for text and `qwen/qwen3.8-27b` for photos; change them with `GROQ_MODEL` and `GROQ_VISION_MODEL`). Put the key in `backend/.env`:
 
 ```bash
-ant auth login          # or set ANTHROPIC_API_KEY
+GROQ_API_KEY=gsk_...
 ```
+
+Claude also works: set `FIELDPROOF_AI_PROVIDER=claude` and provide Anthropic credentials (`ant auth login`, or set `ANTHROPIC_API_KEY`). The model defaults to `claude-opus-5-5`; set `FIELDPROOF_MODEL` to change it. On Groq's free tier the assistant sends a compact view of the records so a request stays under the tokens-per-minute limit.
 
 If no credentials are found, the app runs in **rules mode**. The assistant then builds its answer from the rule engine and the project records, and it still cites every record. Set `FIELDPROOF_AI=off` to force rules mode.
 
@@ -104,7 +106,7 @@ These are deliberate shortcuts for the hackathon:
 - **Database**: SQLite by default. Set `DATABASE_URL` for PostgreSQL. PostGIS isn't needed yet, because distance is computed with haversine.
 - **Auth**: built-in PBKDF2 passwords and HMAC tokens instead of Supabase Auth. Invited users get a temporary password rather than an email invite.
 - **Background work**: FastAPI background tasks instead of Celery.
-- **AI photo checks**: these need Claude credentials. Duplicate detection does not need them.
+- **AI photo checks**: these need a Groq or Claude key. Duplicate detection does not need them.
 
 ## Deployment
 

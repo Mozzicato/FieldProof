@@ -61,4 +61,4 @@ def health():
     """Liveness + database check. Also the target of the keep-alive pings."""
     with SessionLocal() as s:
         s.execute(text("SELECT 1"))
-    return {"ok": True, "database": "ok", "ai_enabled": ai.ai_enabled(), "model": ai.MODEL}
+    return {"ok": True, "database": "ok", "ai_enabled": ai.ai_enabled(), "model": ai.model_label()}

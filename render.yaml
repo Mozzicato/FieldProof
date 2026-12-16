@@ -20,5 +20,5 @@ services:
         value: https://.*\.vercel\.app
       - key: FIELDPROOF_CORS
         value: http://localhost:3000
-      - key: ANTHROPIC_API_KEY
+      - key: GROQ_API_KEY
         sync: false

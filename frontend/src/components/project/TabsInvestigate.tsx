@@ -120,7 +120,7 @@ export function Assistant() {
   return (
     <div className="grid grid-cols-[1fr_300px] gap-6">
       <div>
-        <Section title="Investigation assistant" kicker={aiEnabled ? "Claude · answers cite project records" : "Rules mode · configure Claude for free-form analysis"}>
+        <Section title="Investigation assistant" kicker={aiEnabled ? "AI (Groq) · answers cite project records" : "Rules mode · set GROQ_API_KEY for free-form analysis"}>
           <div className="space-y-5">
             {!thread.length && !busy && <Empty>Ask about this project. Every statement is classified and cites the records it relies on; uncited statements are never shown as facts.</Empty>}
             {thread.map((r, i) => (
@@ -143,7 +143,7 @@ export function Assistant() {
                   })}
                 </div>
                 <div className="mt-3 border-t border-rule pt-2 text-[11px] text-mute">
-                  Engine: {r.engine}{r.engine_error && ` (Claude unavailable: ${r.engine_error}; rule-based answer shown)`} · {dt(r.asked_at)} · logged to audit trail. AI output assists reviewers; it is not a verification decision.
+                  Engine: {r.engine}{r.engine_error && ` (AI unavailable: ${r.engine_error}; rule-based answer shown)`} · {dt(r.asked_at)} · logged to audit trail. AI output assists reviewers; it is not a verification decision.
                 </div>
               </div>
             ))}

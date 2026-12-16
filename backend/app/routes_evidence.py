@@ -57,7 +57,7 @@ def _ai_assess(evidence_id: str):
                  "completion_criteria": m.completion_criteria},
                 {"kind": ev.kind, "description": ev.description, "claimed_pct": ev.claimed_pct, "observed_pct": ev.observed_pct},
                 images)
-            result.update({"_label": "AI-generated observation. Not a verification decision.", "_model": ai.MODEL,
+            result.update({"_label": "AI-generated observation. Not a verification decision.", "_model": ai.model_label(vision=True),
                            "_at": datetime.now().isoformat()})
         except Exception as e:
             result = {"_label": "AI evidence comparison unavailable", "error": str(e)[:300]}
