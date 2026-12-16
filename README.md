@@ -106,6 +106,16 @@ These are deliberate shortcuts for the hackathon:
 - **Background work**: FastAPI background tasks instead of Celery.
 - **AI photo checks**: these need Claude credentials. Duplicate detection does not need them.
 
+## Deployment
+
+- **API on Render** uses [render.yaml](render.yaml), a Blueprint on the free plan. The start command loads the demo scenario only when the database is empty.
+- **Keep-alive:** free Render services sleep after about 15 idle minutes. Two things stop that:
+  1. The API pings its own `/api/health` every 10 minutes. That endpoint also queries the database. The address comes from `RENDER_EXTERNAL_URL`. Turn it off with `FIELDPROOF_KEEPALIVE=off`, or change the interval with `FIELDPROOF_KEEPALIVE_SECONDS`.
+  2. [.github/workflows/keepalive.yml](.github/workflows/keepalive.yml) pings the same address from GitHub Actions every 10 minutes. This wakes the API if Render restarted it. Set the repository variable `FIELDPROOF_API_URL` if the Render URL is different.
+
+  One service running all month fits inside the free plan's 750 instance-hours. The free filesystem is still ephemeral, so data resets on every deploy or restart.
+- **Frontend on Vercel:** set the root directory to `frontend` and set `NEXT_PUBLIC_API_URL` to the Render URL.
+
 ## Layout
 
 ```

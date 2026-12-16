@@ -1,20 +1,48 @@
 """FieldProof API — Prove what was promised. Verify what was delivered."""
 import logging
 import os
+import threading
+import urllib.request
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from . import ai
-from .db import Base, engine
+from .db import Base, SessionLocal, engine
 from .routes_core import router as core
 from .routes_evidence import router as evidence
 from .routes_intel import router as intel
 
 logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("fieldproof")
 Base.metadata.create_all(engine)
 
-app = FastAPI(title="FieldProof API", version="1.0.0-mvp",
+
+def _keepalive(url: str, every: int, stop: threading.Event):
+    """Ping our own public URL so the free Render instance never idles out (inbound traffic resets its idle timer)."""
+    while not stop.wait(every):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r:
+                log.info("keep-alive ping %s -> %s", url, r.status)
+        except Exception as e:
+            log.warning("keep-alive ping failed: %s", e)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    stop = threading.Event()
+    base = os.environ.get("FIELDPROOF_KEEPALIVE_URL") or os.environ.get("RENDER_EXTERNAL_URL")  # Render sets the latter
+    if base and os.environ.get("FIELDPROOF_KEEPALIVE", "on").lower() != "off":
+        every = int(os.environ.get("FIELDPROOF_KEEPALIVE_SECONDS", "600"))
+        threading.Thread(target=_keepalive, args=(base.rstrip("/") + "/api/health", every, stop), daemon=True).start()
+        log.info("keep-alive enabled: pinging %s every %ss", base, every)
+    yield
+    stop.set()
+
+
+app = FastAPI(title="FieldProof API", version="1.0.0-mvp", lifespan=lifespan,
               description="Project delivery assurance and evidence intelligence.")
 app.add_middleware(
     CORSMiddleware,
@@ -30,4 +58,7 @@ app.include_router(intel)
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "ai_enabled": ai.ai_enabled(), "model": ai.MODEL}
+    """Liveness + database check. Also the target of the keep-alive pings."""
+    with SessionLocal() as s:
+        s.execute(text("SELECT 1"))
+    return {"ok": True, "database": "ok", "ai_enabled": ai.ai_enabled(), "model": ai.MODEL}
