@@ -8,7 +8,7 @@
   --color-sheet: #fffdf8;
   --color-ink: #14202b;
   --color-ink-2: #3c4a56;
-  --color-mute: #6f7a83;
+  --color-mute: #5d6870;
   --color-rule: #ddd6c8;
   --color-rule-2: #ebe5d8;
   --color-claim: #c2620a;
@@ -44,7 +44,7 @@ body { font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: a
 @utility btn-claim { @apply btn border-claim bg-claim text-white hover:brightness-110; }
 @utility card { @apply rounded-[4px] border border-rule bg-sheet; }
 @utility id { @apply font-mono text-[11.5px] tracking-tight; }
-@utility kicker { @apply text-[10.5px] font-semibold uppercase tracking-[.14em] text-mute; }
+@utility kicker { @apply text-[11px] font-semibold uppercase tracking-[.12em] text-mute; }
 
 .maplibregl-ctrl-attrib { font-size: 10px; }
 

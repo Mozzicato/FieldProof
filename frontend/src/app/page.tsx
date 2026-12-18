@@ -114,7 +114,7 @@ export default function Landing() {
             <div className="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-[3px] border border-paper/15 bg-paper/15 text-[11px]">
               <Fig label="Paid ahead of verified" value={d ? moneyShort(d.paid_ahead_of_verified, cur) : "…"} tone="text-red-300" />
               <Fig label="Payments on hold" value={d ? String(d.holds) : "…"} tone="text-amber-300" />
-              <Fig label="Open discrepancies" value={d ? String(d.open_discrepancies) : "…"} tone="text-paper" />
+              <Fig label="Open issues" value={d ? String(d.open_discrepancies) : "…"} tone="text-paper" />
             </div>
           </div>
         </div>

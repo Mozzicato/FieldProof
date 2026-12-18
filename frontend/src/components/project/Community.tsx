@@ -60,7 +60,7 @@ export default function Community() {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
-      <Section title="Community reports" kicker="From the public site page · not evidence until an independent reviewer accepts it">
+      <Section title="Community reports" hint="Sent by people living near the site through the QR sign. A report counts as evidence only after an independent reviewer accepts it.">
         <ErrorNote error={error} />
         {!data ? <div className="text-mute">Loading…</div> : !data.reports.length ? (
           <Empty>No reports yet. Publish the site page and put the QR sign up at the site so people nearby can report what they see.</Empty>

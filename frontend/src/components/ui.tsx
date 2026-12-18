@@ -114,17 +114,45 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export function Section({ title, kicker, action, children, tour }: { title: string; kicker?: string; action?: React.ReactNode; children: React.ReactNode; tour?: string }) {
+export function Section({ title, kicker, hint, action, children, tour }: { title: string; kicker?: string; hint?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; tour?: string }) {
   return (
-    <section className="mb-6" data-tour={tour}>
-      <div className="mb-2.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+    <section className="mb-7" data-tour={tour}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div>
           {kicker && <div className="kicker">{kicker}</div>}
-          <h2 className="font-serif text-[19px] font-semibold">{title}</h2>
+          <h2 className="font-serif text-[20px] font-semibold">{title}</h2>
+          {hint && <p className="mt-0.5 max-w-[720px] text-[13.5px] text-ink-2">{hint}</p>}
         </div>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+/** Secondary detail, closed by default so the page leads with what matters. */
+export function Collapse({ title, summary, children, open }: { title: string; summary?: React.ReactNode; children: React.ReactNode; open?: boolean }) {
+  return (
+    <details className="group mb-4 rounded-[4px] border border-rule bg-sheet" open={open}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-paper [&::-webkit-details-marker]:hidden">
+        <span className="text-mute transition group-open:rotate-90">▸</span>
+        <span className="font-serif text-[16px] font-semibold">{title}</span>
+        {summary && <span className="ml-auto text-[13px] text-ink-2">{summary}</span>}
+      </summary>
+      <div className="border-t border-rule">{children}</div>
+    </details>
+  );
+}
+
+/** A small "i" that explains a figure on hover or tap, instead of a paragraph under every number. */
+export function Info({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-block align-middle">
+      <button type="button" aria-label="What does this mean?" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(!open); }}
+        onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-rule text-[10px] font-semibold normal-case tracking-normal text-mute hover:border-ink-2 hover:text-ink">i</button>
+      {open && <span className="absolute left-1/2 top-5 z-30 w-64 -translate-x-1/2 rounded-[3px] bg-ink px-2.5 py-2 text-[12px] font-normal normal-case leading-snug tracking-normal text-paper shadow-lg">{text}</span>}
+    </span>
   );
 }

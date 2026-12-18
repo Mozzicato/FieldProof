@@ -25,7 +25,7 @@ export function Discrepancies() {
   }
 
   return (
-    <Section tour="discrepancies" title="Discrepancies" kicker="Inconsistencies to investigate — not findings of misconduct"
+    <Section tour="discrepancies" title="Discrepancies" hint="Where the records disagree, found by nine explainable rules and AI signals. Leads to investigate, not findings of misconduct."
       action={<div className="flex items-center gap-2">
         {scanMsg && <span className="text-[12px] text-mute">{scanMsg}</span>}
         <select className="field !w-36" value={show} onChange={(e) => setShow(e.target.value as any)}><option value="open">Unresolved</option><option value="all">All</option></select>

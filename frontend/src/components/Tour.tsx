@@ -14,9 +14,9 @@ type Step = { title: string; body: string; as: string; path: (pid: string) => st
 
 const STEPS: Step[] = [
   { title: "The portfolio at a glance", as: AMAKA, path: () => "/dashboard", target: "portfolio",
-    body: "You are Amaka, the funder's portfolio manager. Look at \"Paid ahead of verified work\": money already released for work that no independent person has confirmed." },
+    body: "You are Amaka, the funder's portfolio manager. Each project carries one call (hold, check or ready), and the riskiest come first. \"Paid ahead of verified work\" is money already out for work no independent person has confirmed." },
   { title: "Claim against reality", as: AMAKA, path: (p) => `/projects/${p}?tab=overview`, target: "position",
-    body: "The contractor reports 80% complete. Field monitors observed 35%. Only 20% carries a human verification decision. Meanwhile 74% of the contract has been paid. These three records are never merged." },
+    body: "The verdict comes first: hold further payment. The contractor says 80% is done, the inspector saw 35%, and only 20% is verified, yet 74% has been paid. On the right are the next steps; click one to jump to it." },
   { title: "The payment release gate", as: AMAKA, path: (p) => `/projects/${p}?tab=overview`, target: "gate",
     body: "For each milestone, the gate recommends release, partial release or hold, based only on verified work. Click a held row to see its blockers. In Finance, recording a payment above the evidence-backed amount requires an audited override." },
   { title: "Trend and forecast", as: AMAKA, path: (p) => `/projects/${p}?tab=overview`, target: "timeline",

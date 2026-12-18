@@ -76,8 +76,8 @@ def public_project(ref: str, db: Session = Depends(get_db)):
         "community_reports": {"received": len(reports), "accepted": sum(r.status == "accepted" for r in reports),
                               "awaiting_review": sum(r.status == "new" for r in reports)},
         "categories": [{"key": k, "label": CATEGORY_LABEL[k]} for k in COMMUNITY_CATEGORIES],
-        "note": "Reported = what the contractor says. Observed = what independent field monitors saw. Verified = what a reviewer "
-                "has confirmed. A gap between them is a reason to look closer, not a finding of wrongdoing.",
+        "note": "A gap between what the contractor says and what independent inspectors saw is a reason to look closer, "
+                "not a finding of wrongdoing.",
     }
 
 

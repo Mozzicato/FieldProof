@@ -323,7 +323,7 @@ export function EvidenceTab() {
   const canSubmit = kindsFor(session.role, session.org.id, p).length > 0;
 
   return (
-    <Section title="Evidence" kicker="Every submission is attributable, timestamped and linked to a milestone"
+    <Section title="Evidence" hint="Every photo, inspection and document, with who sent it, when, and where it was taken."
       action={<div className="flex gap-2">
         <select className="field !w-52" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="all">All submissions</option><option value="contractor_report">Contractor claims</option>

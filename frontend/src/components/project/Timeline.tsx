@@ -7,13 +7,13 @@ import { useProject } from "./ctx";
 
 /* Chart palette: validated (light surface #fffdf8, all six checks pass). Paid is grey context, planned is a dashed rule. */
 const SERIES = [
-  { key: "reported", label: "Reported", color: "#c2620a" },
-  { key: "observed", label: "Observed", color: "#2a78c2" },
+  { key: "reported", label: "Contractor says", color: "#c2620a" },
+  { key: "observed", label: "Inspector saw", color: "#2a78c2" },
   { key: "verified", label: "Verified", color: "#2f8a5a" },
 ] as const;
 const PAID = "#6f7a83";
 
-const W = 760, H = 250, L = 38, R = 104, T = 14, B = 26;
+const W = 760, H = 250, L = 38, R = 136, T = 14, B = 26;
 
 export default function Timeline() {
   const { p } = useProject();
@@ -69,7 +69,7 @@ export default function Timeline() {
   }
 
   return (
-    <Section tour="timeline" title="Progress and payment over time" kicker="Trend · forecast from independent observation"
+    <Section tour="timeline" title="Progress and payment over time" hint="When work was claimed, inspected, verified and paid. The completion date is forecast from what inspectors saw, never from claims."
       action={<button className="text-[12.5px] underline" onClick={() => setTable(!table)}>{table ? "Chart" : "Table view"}</button>}>
       <div className="card grid grid-cols-1 lg:grid-cols-[1fr_250px]">
         <div className="relative border-r border-rule p-3">
@@ -82,7 +82,7 @@ export default function Timeline() {
           {table ? (
             <div className="max-h-[250px] overflow-auto text-[12px]">
               <table className="w-full">
-                <thead className="sticky top-0 bg-sheet text-left text-mute"><tr><th className="py-1">Date</th><th>Reported</th><th>Observed</th><th>Verified</th><th>Paid</th><th>Records</th></tr></thead>
+                <thead className="sticky top-0 bg-sheet text-left text-mute"><tr><th className="py-1">Date</th><th>Contractor says</th><th>Inspector saw</th><th>Verified</th><th>Paid</th><th>Records</th></tr></thead>
                 <tbody className="tabular-nums">{pts.map((x: any) => (
                   <tr key={x.date} className="border-t border-rule-2"><td className="py-1">{fmtDate(x.date)}</td><td>{x.reported}%</td><td>{x.observed}%</td><td>{x.verified}%</td><td>{x.paid}%</td>
                     <td className="font-mono text-[11px] text-mute">{x.events.map((e: any) => e.ref).join(" ")}</td></tr>

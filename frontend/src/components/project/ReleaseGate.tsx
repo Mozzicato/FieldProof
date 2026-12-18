@@ -27,16 +27,16 @@ export default function ReleaseGate() {
   const rows = g.milestones.filter((r: any) => r.status !== "not_scheduled");
 
   return (
-    <Section title="Payment release gate" kicker="Evidence-backed payment recommendation">
+    <Section title="Payment release gate" hint="For each milestone: should the next payment go out? Only verified work supports a payment. Click a row to see why.">
       <div className="card overflow-hidden" data-tour="gate">
         <div className="grid grid-cols-2 border-b border-rule md:grid-cols-4 md:divide-x md:divide-rule">
           <Stat label="Paid ahead of verified work" value={moneyShort(g.paid_ahead_of_verified, cur)} tone="text-critical"
-            sub="disbursed − value of human-verified work" />
+            sub="paid for work nobody has verified" />
           <Stat label="Paid ahead of field observation" value={moneyShort(g.paid_ahead_of_observed, cur)} tone="text-high"
-            sub="disbursed − value of independently observed work" />
-          <Stat label="Supported release now" value={moneyShort(g.recommended_release, cur)} tone="text-verified"
-            sub="claimed work that is human-verified and unpaid" />
-          <Stat label="Claims on hold" value={moneyShort(g.held_claims, cur)} sub="claimed, unpaid and not yet evidence-backed" />
+            sub="paid beyond what inspectors saw" />
+          <Stat label="Safe to release now" value={moneyShort(g.recommended_release, cur)} tone="text-verified"
+            sub="verified work not yet paid" />
+          <Stat label="Claims on hold" value={moneyShort(g.held_claims, cur)} sub="claimed but not yet backed by evidence" />
         </div>
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-[13px]">
           <thead className="bg-paper text-left text-[11px] uppercase tracking-wide text-mute">
@@ -55,7 +55,7 @@ export default function ReleaseGate() {
                 <tr onClick={() => setOpen(open === r.milestone_id ? null : r.milestone_id)}
                   className={cx("cursor-pointer hover:bg-paper", r.paid_ahead_of_verified > 0 && "bg-critical/[0.03]")}>
                   <td className="px-4 py-2"><span className="font-medium">{r.seq}. {r.name}</span>
-                    {r.blockers.length > 0 && <span className="ml-2 text-[11.5px] text-high">{r.blockers.length} blocker{r.blockers.length > 1 ? "s" : ""}</span>}</td>
+                    {r.blockers.length > 0 && <span className="ml-2 text-[12px] text-high">{r.blockers.length} reason{r.blockers.length > 1 ? "s" : ""} to hold ▸</span>}</td>
                   <td className="px-2 py-2"><GateChip s={r.status} /></td>
                   <td className="px-2 py-2 text-right tabular-nums">{moneyShort(r.claimed_value, cur)}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-verified">{moneyShort(r.verified_value, cur)}</td>
@@ -81,7 +81,7 @@ export default function ReleaseGate() {
             ))}
           </tbody>
         </table></div>
-        <p className="border-t border-rule px-4 py-2 text-[11.5px] text-mute">{g.note} Click a row for its blockers.</p>
+        <p className="border-t border-rule px-4 py-2 text-[12px] text-mute">A recommendation for a person to approve. Paying above it needs a written reason, which is recorded.</p>
       </div>
     </Section>
   );
@@ -92,7 +92,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub: 
     <div className="px-4 py-3">
       <div className="kicker">{label}</div>
       <div className={cx("mt-1 font-serif text-[24px] font-semibold leading-none tabular-nums", tone)}>{value}</div>
-      <div className="mt-1 text-[11px] text-mute">{sub}</div>
+      <div className="mt-1 text-[12.5px] text-ink-2">{sub}</div>
     </div>
   );
 }

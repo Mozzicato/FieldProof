@@ -15,7 +15,7 @@ export default function AuthFrame({ children }: { children: React.ReactNode }) {
             AI finds inconsistencies; evidence supports findings; people make the decisions.
           </p>
           <div className="mt-10 grid grid-cols-3 gap-px overflow-hidden rounded-[3px] border border-paper/15 bg-paper/15 text-[12px]">
-            {[["Reported", "80%", "text-claim"], ["Observed", "35%", "text-sky-300"], ["Verified", "20%", "text-emerald-300"]].map(([l, v, c]) => (
+            {[["Contractor says", "80%", "text-claim"], ["Inspector saw", "35%", "text-sky-300"], ["Verified", "20%", "text-emerald-300"]].map(([l, v, c]) => (
               <div key={l} className="bg-ink px-4 py-3">
                 <div className="text-paper/50 uppercase tracking-widest text-[10px]">{l}</div>
                 <div className={`mt-1 font-serif text-[26px] font-semibold ${c}`}>{v}</div>

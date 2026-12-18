@@ -1,16 +1,24 @@
 "use client";
 
-import { human, money, moneyShort, pct } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, human, money, moneyShort, pct } from "@/lib/api";
 import { ContractorCard } from "../ContractorRecord";
 import { Ledger, LedgerKey } from "../Ledger";
 import SiteMap from "../SiteMap";
 import ReleaseGate from "./ReleaseGate";
 import Timeline from "./Timeline";
-import { cx, Ref, Section, Severity } from "../ui";
+import { verdict, TONE } from "@/lib/verdict";
+import { Collapse, cx, Info, Ref, Section, Severity } from "../ui";
 import { useProject } from "./ctx";
+
+function scrollTo(tour: string) {
+  document.querySelector(`[data-tour=${tour}]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 export default function Overview({ goTab }: { goTab: (t: string) => void }) {
   const { p, evidence, disc, openRef } = useProject();
+  const [fc, setFc] = useState<any>(null);
+  useEffect(() => { api(`/api/projects/${p.id}/timeline`).then((t) => setFc(t.forecast)).catch(() => {}); }, [p.id, p.state]);
   const st = p.state, pr = st.progress, fn = st.finance, me = st.measures, cur = p.currency;
   const gap = pr.reported_pct - pr.observed_pct;
   const open = disc.filter((x) => !["resolved", "dismissed"].includes(x.status));
@@ -20,36 +28,67 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
     label: `${e.id} · ${human(e.kind)} · ${e.distance_from_site_m != null ? Math.round(e.distance_from_site_m) + " m from site" : ""}`,
   }));
 
+  const g = st.release_gate;
+  const held = (g?.milestones || []).filter((r: any) => r.status === "hold");
+  const serious = open.filter((x) => ["critical", "high"].includes(x.severity)).length;
+  const stale = me.observation_freshness.stale_milestones || 0;
+  const v = verdict({ paidAhead: g?.paid_ahead_of_verified || 0, holds: held.length, release: g?.recommended_release || 0,
+    serious, stale, contract: fn.adjusted_contract_value });
+  const t = TONE[v.tone];
+  const steps: [string, () => void][] = [];
+  if (g?.recommended_release > 0) steps.push([`Release ${moneyShort(g.recommended_release, cur)} for work that is verified and unpaid`, () => scrollTo("gate")]);
+  if (held.length) steps.push([`Send an independent inspector to check "${held[0].name}"${held.length > 1 ? ` and ${held.length - 1} more milestone${held.length > 2 ? "s" : ""}` : ""}`, () => scrollTo("gate")]);
+  if (serious) steps.push([`Review ${serious} serious discrepanc${serious > 1 ? "ies" : "y"} the rules found`, () => goTab("discrepancies")]);
+  if (stale) steps.push([`Re-inspect: ${stale} milestone${stale > 1 ? "s rely" : " relies"} on an inspection older than ${me.observation_freshness.stale_after_days} days`, () => scrollTo("gate")]);
+  if (!steps.length && st.outstanding_evidence.length) steps.push([`Collect ${st.outstanding_evidence.length} missing evidence item${st.outstanding_evidence.length > 1 ? "s" : ""}`, () => goTab("evidence")]);
+
   return (
     <div>
-      {/* Assurance position — the key demonstration moment */}
-      <div className="card mb-6 overflow-hidden" data-tour="position">
-        <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr]">
-          <div className="border-b border-rule p-5 md:p-6 lg:border-r lg:border-b-0">
-            <div className="kicker">Assurance position</div>
-            <p className="mt-2 font-serif text-[18px] leading-snug md:text-[21px]">
-              {gap > 0 ? (
-                <>The reported completion of <span className="text-claim">{pct(pr.reported_pct)}</span> is not yet independently supported. Field inspection supports <span className="text-observed">{pct(pr.observed_pct)}</span>, and <span className="text-verified">{pct(pr.verified_pct)}</span> carries a human verification decision — while <b>{pct(fn.disbursed_pct_of_contract)}</b> of the contract value has been disbursed.</>
+      {/* The verdict: what the evidence says about paying, in one look */}
+      <div className={cx("mb-7 overflow-hidden rounded-[4px] border", t.band)} data-tour="position">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr]">
+          <div className="relative p-5 pl-6 md:p-6 md:pl-7">
+            <span className={cx("absolute inset-y-0 left-0 w-1.5", t.bar)} />
+            <span className={cx("inline-block rounded-[2px] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider", t.chip)}>{v.label}</span>
+            <p className="mt-3 font-serif text-[21px] leading-snug md:text-[25px]">
+              {(g?.paid_ahead_of_verified || 0) > 0 ? (
+                <><b className={t.text}>{moneyShort(g.paid_ahead_of_verified, cur)}</b> has been paid for work nobody independent has confirmed.</>
+              ) : gap > 0 ? (
+                <>Payments are covered by verified work, but the contractor&apos;s claim of {pct(pr.reported_pct)} is ahead of what inspectors saw.</>
               ) : (
-                <>Reported completion of {pct(pr.reported_pct)} is consistent with independent observation ({pct(pr.observed_pct)}); {pct(pr.verified_pct)} is human-verified.</>
+                <>What the contractor reports matches what inspectors saw, and payments are covered by verified work.</>
               )}
             </p>
-            <div className="mt-5"><Ledger reported={pr.reported_pct} observed={pr.observed_pct} verified={pr.verified_pct} paid={fn.disbursed_pct_of_contract} /></div>
-            <p className="mt-4 text-[11.5px] text-mute">{pr.note}</p>
+            <div className="mt-5 max-w-[620px]"><Ledger reported={pr.reported_pct} observed={pr.observed_pct} verified={pr.verified_pct} paid={fn.disbursed_pct_of_contract} /></div>
           </div>
-          <div className="grid grid-rows-4 divide-y divide-rule">
-            <Measure label="Evidence completeness" value={me.evidence_completeness.pct == null ? "—" : pct(me.evidence_completeness.pct)}
-              sub={`${me.evidence_completeness.satisfied} of ${me.evidence_completeness.required} required items`} note={me.evidence_completeness.explanation} />
-            <Measure label="Evidence consistency" value={`${me.evidence_consistency.open_discrepancies} open`} tone={me.evidence_consistency.open_discrepancies ? "text-high" : "text-verified"}
-              sub={(["critical", "high", "medium", "low"] as const).filter((k) => me.evidence_consistency.by_severity[k]).map((k) => `${me.evidence_consistency.by_severity[k]} ${k}`).join(" · ") || "no unresolved discrepancies"}
-              note={me.evidence_consistency.explanation} />
-            <Measure label="Inspection freshness" value={me.observation_freshness.mean_confidence_pct == null ? "—" : pct(me.observation_freshness.mean_confidence_pct)}
-              tone={me.observation_freshness.stale_milestones ? "text-high" : me.observation_freshness.mean_confidence_pct != null && me.observation_freshness.mean_confidence_pct < 60 ? "text-medium" : "text-observed"}
-              sub={me.observation_freshness.oldest_age_days == null ? "no unverified claims rely on an inspection"
-                : `confidence · oldest relied-on inspection ${me.observation_freshness.oldest_age_days} days${me.observation_freshness.stale_milestones ? ` · ${me.observation_freshness.stale_milestones} stale` : ""}`}
-              note={me.observation_freshness.explanation} />
-            <Measure label="Verification confidence" value={pct(me.verification_confidence.pct_of_reported_verified)} tone="text-verified"
-              sub="of reported progress is human-verified" note={me.verification_confidence.explanation} />
+          <div className="border-t border-rule/70 bg-sheet/70 p-5 md:p-6 lg:border-l lg:border-t-0">
+            <div className="kicker">What to do next</div>
+            {steps.length ? (
+              <ol className="mt-2.5 space-y-2">
+                {steps.slice(0, 3).map(([label, go], i) => (
+                  <li key={i}>
+                    <button onClick={go} className="group flex w-full items-start gap-2.5 text-left text-[14px] leading-snug">
+                      <span className={cx("mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white", t.bar)}>{i + 1}</span>
+                      <span className="group-hover:underline">{label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="mt-2.5 text-[14px] text-verified">Nothing needs attention right now.</p>}
+            <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-rule/70 pt-4">
+              <Measure label="Evidence in" value={me.evidence_completeness.pct == null ? "—" : pct(me.evidence_completeness.pct)}
+                sub={`${me.evidence_completeness.satisfied}/${me.evidence_completeness.required} required items`} note={me.evidence_completeness.explanation} />
+              <Measure label="Open issues" value={String(me.evidence_consistency.open_discrepancies)} tone={me.evidence_consistency.open_discrepancies ? "text-high" : "text-verified"}
+                sub={serious ? `${serious} serious` : "none serious"} note={me.evidence_consistency.explanation} />
+              <Measure label="Inspection freshness" value={me.observation_freshness.mean_confidence_pct == null ? "—" : pct(me.observation_freshness.mean_confidence_pct)}
+                tone={stale ? "text-high" : me.observation_freshness.mean_confidence_pct != null && me.observation_freshness.mean_confidence_pct < 60 ? "text-medium" : "text-observed"}
+                sub={me.observation_freshness.oldest_age_days == null ? "nothing relies on one" : `last visit ${me.observation_freshness.oldest_age_days} days ago`}
+                note={me.observation_freshness.explanation} />
+              <Measure label="Likely finish" value={fc ? new Date(fc.projected_completion).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "—"}
+                tone={fc && fc.days_late > 0 ? "text-critical" : "text-verified"}
+                sub={!fc ? "needs an inspection" : fc.days_late > 0 ? `${fc.days_late} days late` : "on schedule"}
+                note="Forecast from the pace independent inspectors observed, never from the contractor's claims." />
+            </div>
           </div>
         </div>
       </div>
@@ -59,7 +98,7 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_1fr]">
         <div>
-          <Section title="Milestones: claim against evidence" kicker="Reported · observed · verified · paid" action={<button className="text-[12.5px] underline" onClick={() => goTab("milestones")}>Manage</button>}>
+          <Section title="Milestones" hint="Each stage of the work: what the contractor says, what inspectors saw, and what was paid. Click one for its records." action={<button className="text-[12.5px] underline" onClick={() => goTab("milestones")}>Manage</button>}>
             <div className="card divide-y divide-rule">
               {st.milestones.map((m: any) => {
                 const paidPct = m.payment_amount ? (100 * m.paid_amount) / m.payment_amount : null;
@@ -67,13 +106,9 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
                   <button key={m.id} onClick={() => openRef(m.id)} className="grid w-full items-center gap-2 px-4 py-3 text-left hover:bg-paper sm:grid-cols-[180px_1fr] sm:gap-4">
                     <div>
                       <div className="text-[13px] font-semibold leading-tight">{m.seq}. {m.name}</div>
-                      <div className="mt-0.5 text-[11.5px] text-mute">weight {pct(m.weight_pct)} · paid {moneyShort(m.paid_amount, cur)}/{moneyShort(m.payment_amount, cur)}</div>
-                      {m.outstanding_evidence.length > 0 && m.reported_pct > 0 && <div className="mt-0.5 text-[11.5px] text-high">{m.outstanding_evidence.length} evidence item(s) missing</div>}
-                      {m.observed_age_days != null && (
-                        <div className={cx("mt-0.5 text-[11.5px]", m.observed_stale ? "text-high" : "text-mute")}>
-                          inspected {m.observed_age_days}d ago · {pct(m.observed_confidence_pct)} confidence{m.observed_stale ? " · stale" : ""}
-                        </div>
-                      )}
+                      <div className="mt-0.5 text-[12px] text-mute">paid {moneyShort(m.paid_amount, cur)} of {moneyShort(m.payment_amount, cur)}</div>
+                      {m.outstanding_evidence.length > 0 && m.reported_pct > 0 && <div className="mt-0.5 text-[12px] text-high">{m.outstanding_evidence.length} evidence item{m.outstanding_evidence.length > 1 ? "s" : ""} missing</div>}
+                      {m.observed_stale && <div className="mt-0.5 text-[12px] text-high">inspection {m.observed_age_days} days old: re-inspect</div>}
                     </div>
                     <Ledger compact reported={m.reported_pct} observed={m.observed_pct} verified={m.verified_pct} paid={paidPct} />
                   </button>
@@ -83,8 +118,8 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
             <div className="mt-2"><LedgerKey /></div>
           </Section>
 
-          <Section title="Financial reconciliation" kicker="Payment schedule aware" action={<button className="text-[12.5px] underline" onClick={() => goTab("finance")}>Records</button>}>
-            <div className="card divide-y divide-rule text-[13px]">
+          <Collapse title="Money in detail" summary={<>paid {moneyShort(fn.disbursed, cur)} of {moneyShort(fn.adjusted_contract_value, cur)}</>}>
+            <div className="divide-y divide-rule text-[13px]">
               {[
                 ["Approved budget", money(p.approved_budget, cur), ""],
                 ["Contract value", money(p.contract_value, cur), `budget − contract = ${money(fn.budget_minus_contract, cur)}`],
@@ -104,13 +139,13 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
                 <div className="px-4 py-2 text-[12.5px] text-high">Unlinked payments: {fn.unlinked_payments.map((u: any) => <Ref key={u.id} id={u.id} onClick={openRef} />)}</div>
               )}
             </div>
-            <p className="mt-1.5 text-[11.5px] text-mute">{fn.note}</p>
-          </Section>
+            <p className="border-t border-rule px-4 py-2 text-[12px] text-mute">{fn.note} <button className="underline" onClick={() => goTab("finance")}>All payment records</button></p>
+          </Collapse>
         </div>
 
         <div>
           {p.contractor_org_id && <ContractorCard orgId={p.contractor_org_id} projectId={p.id} />}
-          <Section title="Site and evidence locations" kicker={`${p.location_name}`}>
+          <Section title="Where the evidence was taken" kicker={`${p.location_name}`}>
             <SiteMap center={{ lat: p.lat, lng: p.lng }} radius={p.site_radius_m} pins={pins} height={290} onPinClick={openRef} />
             <div className="mt-1.5 flex gap-3 text-[11.5px] text-mute">
               <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-claim" />contractor</span>
@@ -119,9 +154,9 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
             </div>
           </Section>
 
-          <Section title="Open discrepancies" kicker="Rule-detected · reviewed by people" action={<button className="text-[12.5px] underline" onClick={() => goTab("discrepancies")}>All</button>}>
+          <Section title="Open issues" hint="Inconsistencies the rules found. Leads to check, not accusations." action={<button className="text-[12.5px] underline" onClick={() => goTab("discrepancies")}>All</button>}>
             <div className="card divide-y divide-rule">
-              {open.slice(0, 6).map((x) => (
+              {open.slice(0, 4).map((x) => (
                 <button key={x.id} onClick={() => openRef(x.id)} className="flex w-full items-start gap-2.5 px-4 py-2.5 text-left hover:bg-paper">
                   <Severity s={x.severity} /><span className="text-[13px] leading-snug">{x.title}</span>
                 </button>
@@ -130,8 +165,8 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
             </div>
           </Section>
 
-          <Section title="Outstanding evidence" kicker="Required before verification">
-            <div className="card divide-y divide-rule text-[13px]">
+          <Collapse title="Missing evidence" summary={st.outstanding_evidence.length ? `${st.outstanding_evidence.length} item${st.outstanding_evidence.length > 1 ? "s" : ""}` : "none"}>
+            <div className="divide-y divide-rule text-[13px]">
               {st.outstanding_evidence.map((o: any) => (
                 <div key={o.milestone_id + o.item} className="flex items-center justify-between gap-3 px-4 py-2">
                   <span>{o.item}</span><span className="text-[11.5px] text-mute">{o.milestone}</span>
@@ -139,7 +174,7 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
               ))}
               {!st.outstanding_evidence.length && <div className="px-4 py-3 text-verified">All required evidence submitted.</div>}
             </div>
-          </Section>
+          </Collapse>
         </div>
       </div>
     </div>
@@ -148,13 +183,10 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
 
 function Measure({ label, value, sub, note, tone }: { label: string; value: string; sub: string; note: string; tone?: string }) {
   return (
-    <div className="px-5 py-3.5" title={note}>
-      <div className="kicker">{label}</div>
-      <div className="mt-1 flex items-baseline gap-3">
-        <span className={cx("font-serif text-[26px] font-semibold leading-none tabular-nums", tone)}>{value}</span>
-        <span className="text-[12px] text-mute">{sub}</span>
-      </div>
-      <div className="mt-1 text-[11px] text-mute">{note}</div>
+    <div>
+      <div className="kicker">{label}<Info text={note} /></div>
+      <div className={cx("mt-1 font-serif text-[24px] font-semibold leading-none tabular-nums", tone)}>{value}</div>
+      <div className="mt-1 text-[12.5px] text-ink-2">{sub}</div>
     </div>
   );
 }
