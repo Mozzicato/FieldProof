@@ -3,6 +3,7 @@
     uv run --with playwright python scripts/screenshots.py [web_url]
 Needs the web app (default http://localhost:3000) pointed at a freshly seeded API. Uses the installed Microsoft Edge.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -38,7 +39,8 @@ def login(ctx, email):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch(channel="msedge")
+    hm = os.environ.get("FIELDPROOF_HOST_MAP")  # e.g. "MAP host ip" when the local network drops an edge IP
+    b = p.chromium.launch(channel="msedge", args=[f"--host-resolver-rules={hm}"] if hm else [])
     ctx = b.new_context(viewport={"width": 1440, "height": 900})
     pg = watch(ctx.new_page())
     pg.goto(WEB + "/")

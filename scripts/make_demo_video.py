@@ -26,7 +26,8 @@ WEB = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3000").rstrip("/"
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "FieldProof_demo.mp4"
 # Nigerian English neural voices: a narrator, and a resident who reports through the QR sign in Pidgin.
-VOICES = {"narrator": ("en-NG-EzinneNeural", "+5%"), "resident": ("en-NG-AbeoNeural", "-6%")}
+VOICES = {"narrator": ("en-NG-AbeoNeural", "+3%"), "resident": ("en-NG-EzinneNeural", "-4%")}
+GENDER = {"narrator": "male", "resident": "female"}
 W, H = 1280, 720
 GAP = 0.35  # pause between two voices in one scene
 
@@ -88,12 +89,28 @@ def _eleven(method: str, path: str, body: dict | None = None, query: dict | None
     return data if path.startswith("/v1/text-to-speech") else json.loads(data or b"{}")
 
 
+# Chosen Nigerian voices from the ElevenLabs Voice Library (library voices need a paid plan for API use):
+# narrator "Ola - Nigerian Storyteller" (male), resident "Ify - Clear, Confident, Expressive" (female).
+# Narrator: ElevenLabs premade "Brian - Deep, Resonant and Comforting" (works on the free plan).
+# Resident: the Pidgin line stays on the Microsoft en-NG voice, since the free plan has no Nigerian ElevenLabs voice.
+# For a Nigerian ElevenLabs narrator on a paid plan: ELEVENLABS_VOICE_NARRATOR=8P18CIVcRlwP98FOjZDm (Ola).
+DEFAULT_VOICES = {"narrator": ("nPczCjzI2devNBz1zQrb", "")}
+ELEVEN_ROLES = set(os.environ.get("ELEVENLABS_ROLES", "narrator").split(","))
+
+
 def _pick_voice(role: str, gender: str) -> tuple[str, str]:
-    """A Nigerian-accent voice: from the env, your own library, or the shared Voice Library (added to yours)."""
+    """A Nigerian-accent voice: from the env, the chosen default, your own library, or the shared Voice Library."""
     env = os.environ.get(f"ELEVENLABS_VOICE_{role.upper()}")
     if env:
         return env, env
     mine = _eleven("GET", "/v1/voices").get("voices", [])
+    want, owner = DEFAULT_VOICES.get(role, ("", ""))
+    for v in mine:
+        if v["voice_id"] == want:
+            return want, v["name"]
+    if want and owner:
+        added = _eleven("POST", f"/v1/voices/add/{owner}/{want}", {"new_name": f"FieldProof {role}"})
+        return added.get("voice_id", want), f"FieldProof {role}"
     for v in mine:
         lab = {k: str(x).lower() for k, x in (v.get("labels") or {}).items()}
         if "nigeria" in lab.get("accent", "") + v.get("name", "").lower() and lab.get("gender", gender) == gender:
@@ -112,10 +129,30 @@ def _pick_voice(role: str, gender: str) -> tuple[str, str]:
 _chosen: dict[str, str] = {}
 
 
+CACHE = Path(tempfile.gettempdir()) / "fieldproof-tts"  # reuse paid narration across runs
+
+
+def _cache_key(text: str, voice: str) -> str:
+    import hashlib
+    engine = f"eleven:{os.environ.get(f'ELEVENLABS_VOICE_{voice.upper()}') or DEFAULT_VOICES.get(voice, ('',))[0]}:{ELEVEN_MODEL}" \
+        if ELEVEN and voice in ELEVEN_ROLES else f"edge:{VOICES[voice]}"
+    return hashlib.sha256(f"{engine}|{json.dumps(ELEVEN_SETTINGS.get(voice))}|{text}".encode()).hexdigest()[:24]
+
+
 def tts(text: str, voice: str, path: Path):
-    if ELEVEN:
+    CACHE.mkdir(exist_ok=True)
+    hit = CACHE / f"{_cache_key(text, voice)}.mp3"
+    if hit.exists():
+        path.write_bytes(hit.read_bytes())
+        return
+    _tts(text, voice, path)
+    hit.write_bytes(path.read_bytes())
+
+
+def _tts(text: str, voice: str, path: Path):
+    if ELEVEN and voice in ELEVEN_ROLES:
         if voice not in _chosen:
-            vid, name = _pick_voice(voice, "female" if voice == "narrator" else "male")
+            vid, name = _pick_voice(voice, GENDER[voice])
             _chosen[voice] = vid
             print(f"ElevenLabs {voice}: {name}")
         audio = _eleven("POST", f"/v1/text-to-speech/{_chosen[voice]}", {"text": text, "model_id": ELEVEN_MODEL,
@@ -201,7 +238,9 @@ def main():
 
     starts: dict[str, float] = {}
     with sync_playwright() as p:
-        b = p.chromium.launch(channel="msedge")
+        # FIELDPROOF_HOST_MAP="MAP host ip": pin a host to a reachable edge IP when the local network drops some.
+        hm = os.environ.get("FIELDPROOF_HOST_MAP")
+        b = p.chromium.launch(channel="msedge", args=[f"--host-resolver-rules={hm}"] if hm else [])
         ctx = b.new_context(viewport={"width": W, "height": H}, record_video_dir=str(work), record_video_size={"width": W, "height": H})
         pg = ctx.new_page()
         t0 = time.monotonic()
@@ -245,6 +284,7 @@ def main():
         pg.get_by_text("Hold further payment").first.wait_for(timeout=30000)
         scene("alerts")
         pg.wait_for_timeout(2500)
+        hold()
         pg.goto(WEB + "/dashboard")
         pg.get_by_text("Rural Primary Healthcare").first.wait_for(timeout=30000)
 
