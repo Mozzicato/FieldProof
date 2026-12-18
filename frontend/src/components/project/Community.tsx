@@ -113,7 +113,7 @@ export default function Community() {
             <p className="text-ink-2">Anyone near the site can see what was paid, the reported, observed and verified progress, and report what they see. No personal data or evidence files are shown.</p>
             <div className="flex items-center gap-2">
               <span className={cx("h-2 w-2 rounded-full", page?.enabled ? "bg-verified" : "bg-rule-2")} />
-              <span className="font-medium">{page?.enabled ? "Published" : "Not published"}</span>
+              <span className="font-medium">{!page ? "Checking…" : page.enabled ? "Published" : "Not published"}</span>
               {canPublish && page && (
                 <button className="btn-line ml-auto" disabled={busy === "page"} onClick={toggle}>{page.enabled ? "Unpublish" : "Publish"}</button>
               )}
@@ -127,7 +127,7 @@ export default function Community() {
                 <p className="text-[12px] text-mute">Print it A4 or larger and post it at the site entrance and the community notice board.</p>
               </>
             )}
-            {!canPublish && !page?.enabled && <p className="text-[12px] text-mute">The project owner or funder can publish it.</p>}
+            {!canPublish && page && !page.enabled && <p className="text-[12px] text-mute">The project owner or funder can publish it.</p>}
           </div>
         </Section>
       </div>

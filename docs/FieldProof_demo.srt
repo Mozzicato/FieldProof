@@ -3,37 +3,37 @@
 In Nigeria, eleven thousand, eight hundred and eighty-six federal projects were once found abandoned. The money usually isn't missing. Payment follows progress certificates, written by the people who get paid for progress. FieldProof changes that.
 
 2
-00:00:16,141 --> 00:00:22,333
+00:00:16,094 --> 00:00:22,286
 A funder signs in and sees the whole portfolio, ranked by money paid ahead of independently verified work.
 
 3
-00:00:22,906 --> 00:00:41,002
+00:00:22,859 --> 00:00:40,955
 This is our simulated rural health centre. The contractor reports eighty percent complete. Independent monitors observed thirty-five. A person has verified twenty. Yet seventy million naira has already been paid. FieldProof never merges those three records.
 
 4
-00:00:41,578 --> 00:00:57,034
+00:00:41,531 --> 00:00:56,987
 The payment release gate turns that into a decision for every milestone. Forty-one and a half million naira has been paid ahead of verified work, and four milestones are on hold. Every blocker links to its evidence, and any override needs a written, audited reason.
 
 5
-00:00:57,594 --> 00:01:10,050
+00:00:57,578 --> 00:01:10,034
 The timeline shows almost three quarters of the contract paid before anyone independent visited. The forecast uses observed progress only, never claims. It says this clinic will be more than a year late.
 
 6
-00:01:10,625 --> 00:01:21,233
+00:01:10,609 --> 00:01:21,217
 Nine explainable rules, plus A I signals, flag inconsistencies to investigate. There is no fraud score. People decide what counts as verified.
 
 7
-00:01:21,781 --> 00:01:30,589
+00:01:21,719 --> 00:01:30,527
 Every site gets a Q R sign. Residents can report what they see, and a report only becomes evidence when an independent reviewer accepts it.
 
 8
-00:01:31,110 --> 00:01:39,294
+00:01:31,109 --> 00:01:39,293
 This is the page behind the sign. Anyone can see what was paid and what was built, and report anonymously, in a few taps.
 
 9
-00:01:39,844 --> 00:01:46,228
+00:01:39,797 --> 00:01:46,181
 Every inspection also feeds the contractor's track record, so the record follows the firm to its next contract.
 
 10
-00:01:46,828 --> 00:02:02,380
+00:01:46,703 --> 00:02:02,255
 In our simulation of forty projects, paying on evidence cut money paid ahead of work by ninety-five percent, at the cost of about one month's wait for honest contractors. FieldProof. Prove what was promised. Verify what was delivered.
