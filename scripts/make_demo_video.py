@@ -1,11 +1,18 @@
-"""Record the ~2-minute FieldProof demo video (docs/FieldProof_demo.mp4) with a Nigerian English voiceover and small burned-in captions.
+"""Record the ~3-minute FieldProof demo video (docs/FieldProof_demo.mp4) with a Nigerian English voiceover and small burned-in captions.
 
     uv run --with playwright --with edge-tts python scripts/make_demo_video.py [web_url]
+
+Voice: ElevenLabs when ELEVENLABS_API_KEY is set (in the environment or backend/.env; never printed), otherwise the
+free Microsoft en-NG neural voices. Pick ElevenLabs voices with ELEVENLABS_VOICE_NARRATOR / ELEVENLABS_VOICE_RESIDENT;
+if unset, the script looks for Nigerian-accent voices in your library, then in the shared Voice Library.
 Needs ffmpeg/ffprobe on PATH, the installed Microsoft Edge and the web app (default http://localhost:3000) pointed at a
 freshly seeded API. Read-only: it browses, it submits nothing. All data shown is SIMULATED.
 """
 import asyncio
 import json
+import os
+import urllib.parse
+import urllib.request
 import subprocess
 import sys
 import tempfile
@@ -29,29 +36,94 @@ SCENES = [
                      "Over eleven thousand federal projects were once found abandoned, because we pay on certificates "
                      "written by the same people collecting the money. FieldProof changes that.")]),
     ("portfolio", [(N, "The funder sees every project with one clear call: hold, check, or ready to pay.")]),
+    ("alerts", [(N, "And the moment a project turns red, an alert goes out, in the app, by email, or on WhatsApp.")]),
     ("overview", [(N, "Take this health centre in Tudun Alheri. Simulated data, familiar story. "
                       "The contractor says eighty percent is done. The inspector saw thirty-five. "
                       "Only twenty is verified, yet seventy million naira has gone out. "
                       "So FieldProof says it plainly: hold further payment, and here is what to do next.")]),
     ("gate", [(N, "Forty-one and a half million naira has been paid for work nobody independent has confirmed, "
                   "so four payments are on hold. To pay anyway, an official must write a reason, and it is recorded for good.")]),
+    ("memo", [(N, "The person who approves the money gets one page to sign: the call, the reasons, and a Q R code anyone can check.")]),
     ("timeline", [(N, "Almost three quarters of the money was paid before any independent person visited. "
                       "By what inspectors actually saw, this clinic will finish over a year late.")]),
     ("discrepancies", [(N, "Simple, explainable rules and A I flag where the records disagree, like a roof photo copied from another project. "
                            "No fraud score. People decide.")]),
     ("community", [(N, "Every site gets a Q R sign, so anybody nearby can report what they see."),
                    (R, "Dem say di clinic don almost finish, but na only wall dey. No roof, and builders never come for three weeks."),
-                   (N, "It counts as evidence only when an independent reviewer accepts it.")]),
-    ("public", [(N, "Behind the sign, anybody can see what was paid and what was built, on any phone.")]),
+                   (N, "No smartphone? Send the project number by WhatsApp or SMS, in Pidgin, Hausa or English. "
+                       "It counts as evidence only when an independent reviewer accepts it.")]),
+    ("public", [(N, "Behind the sign, anybody can see what was paid and what was built, on any phone, "
+                    "in English, Hausa, Yoruba, Igbo or Pidgin.")]),
+    ("real", [(N, "And this is not only a demo. Here is a real health centre in Gwagwalada, loaded from published reports, "
+                  "waiting for its first independent inspection.")]),
     ("contractors", [(N, "And every inspection builds the contractor's track record, which follows the firm to its next contract.")]),
     ("impact", [(N, "In our simulation of forty projects, paying on evidence cut money paid ahead of work by ninety-five percent, "
                     "for about one month's extra wait. FieldProof. Prove what was promised. Verify what was delivered.")]),
 ]
 
 
-async def tts(text: str, voice: str, path: Path):
+def _eleven_key() -> str:
+    key = os.environ.get("ELEVENLABS_API_KEY", "")
+    env = ROOT / "backend" / ".env"
+    if not key and env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("ELEVENLABS_API_KEY="):
+                key = line.split("=", 1)[1].strip().strip('"').strip("'")
+    return key
+
+
+ELEVEN = _eleven_key()
+ELEVEN_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
+# Delivery per voice: the narrator steady and warm, the resident looser and more expressive.
+ELEVEN_SETTINGS = {"narrator": {"stability": 0.5, "similarity_boost": 0.8, "style": 0.25, "use_speaker_boost": True},
+                   "resident": {"stability": 0.35, "similarity_boost": 0.8, "style": 0.5, "use_speaker_boost": True}}
+
+
+def _eleven(method: str, path: str, body: dict | None = None, query: dict | None = None):
+    url = "https://api.elevenlabs.io" + path + ("?" + urllib.parse.urlencode(query) if query else "")
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"xi-api-key": ELEVEN, "Content-Type": "application/json", "Accept": "*/*"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        data = r.read()
+    return data if path.startswith("/v1/text-to-speech") else json.loads(data or b"{}")
+
+
+def _pick_voice(role: str, gender: str) -> tuple[str, str]:
+    """A Nigerian-accent voice: from the env, your own library, or the shared Voice Library (added to yours)."""
+    env = os.environ.get(f"ELEVENLABS_VOICE_{role.upper()}")
+    if env:
+        return env, env
+    mine = _eleven("GET", "/v1/voices").get("voices", [])
+    for v in mine:
+        lab = {k: str(x).lower() for k, x in (v.get("labels") or {}).items()}
+        if "nigeria" in lab.get("accent", "") + v.get("name", "").lower() and lab.get("gender", gender) == gender:
+            return v["voice_id"], v["name"]
+    shared = _eleven("GET", "/v1/shared-voices", query={"accent": "nigerian", "gender": gender, "language": "en",
+                                                         "page_size": 30, "sort": "usage_character_count_1y"}).get("voices", [])
+    if not shared:
+        shared = _eleven("GET", "/v1/shared-voices", query={"search": "nigerian", "gender": gender, "page_size": 30}).get("voices", [])
+    if not shared:
+        raise SystemExit(f"No Nigerian {gender} voice found on ElevenLabs; set ELEVENLABS_VOICE_{role.upper()}")
+    v = shared[0]
+    added = _eleven("POST", f"/v1/voices/add/{v['public_owner_id']}/{v['voice_id']}", {"new_name": f"FieldProof {role} ({v['name']})"})
+    return added.get("voice_id", v["voice_id"]), v["name"]
+
+
+_chosen: dict[str, str] = {}
+
+
+def tts(text: str, voice: str, path: Path):
+    if ELEVEN:
+        if voice not in _chosen:
+            vid, name = _pick_voice(voice, "female" if voice == "narrator" else "male")
+            _chosen[voice] = vid
+            print(f"ElevenLabs {voice}: {name}")
+        audio = _eleven("POST", f"/v1/text-to-speech/{_chosen[voice]}", {"text": text, "model_id": ELEVEN_MODEL,
+                        "voice_settings": ELEVEN_SETTINGS[voice]}, query={"output_format": "mp3_44100_128"})
+        path.write_bytes(audio)
+        return
     name, rate = VOICES[voice]
-    await edge_tts.Communicate(text, name, rate=rate).save(str(path))
+    asyncio.run(edge_tts.Communicate(text, name, rate=rate).save(str(path)))
 
 
 def duration(path: Path) -> float:
@@ -113,7 +185,7 @@ def main():
         segs, files, offset = [], [], 0.0
         for i, (voice, text) in enumerate(parts):
             mp3 = work / f"{name}-{i}.mp3"
-            asyncio.run(tts(text, voice, mp3))
+            tts(text, voice, mp3)
             dur = duration(mp3)
             if i:
                 files.append(silence); offset += GAP
@@ -169,6 +241,14 @@ def main():
         pg.wait_for_timeout(4000)
 
         hold()
+        pg.goto(WEB + "/alerts")
+        pg.get_by_text("Hold further payment").first.wait_for(timeout=30000)
+        scene("alerts")
+        pg.wait_for_timeout(2500)
+        pg.goto(WEB + "/dashboard")
+        pg.get_by_text("Rural Primary Healthcare").first.wait_for(timeout=30000)
+
+        hold()
         pg.get_by_text("Rural Primary Healthcare").first.click()
         pg.get_by_text("Payment release gate").first.wait_for(timeout=30000)
         scene("overview")
@@ -179,7 +259,15 @@ def main():
         scene("gate")
         smooth_to(pg, "[data-tour=gate]")
         pg.wait_for_timeout(9000)
-        glide(pg, 200)
+
+        scene("memo")
+        pg.evaluate("window.scrollTo({top: 0, behavior: 'smooth'})")
+        pg.wait_for_timeout(900)
+        memo = pg.locator("[data-tour=memo]").first
+        if memo.count():
+            memo.hover()
+        pg.wait_for_timeout(3000)
+        pg.locator("[data-tour=timeline]").scroll_into_view_if_needed()
 
         scene("timeline")
         smooth_to(pg, "[data-tour=timeline]")
@@ -210,8 +298,19 @@ def main():
         pg.goto(WEB + ref)
         pg.get_by_text("Report what you see").wait_for(timeout=60000)
         scene("public")
+        pg.wait_for_timeout(3000)
+        for lang in ("Hausa", "Yorùbá", "Pidgin"):
+            pg.get_by_text(lang, exact=True).first.click()
+            pg.wait_for_timeout(1700)
+
+        hold()
+        pg.goto(WEB + "/dashboard")
+        pg.get_by_text("Kaida Sabo").first.wait_for(timeout=30000)
+        pg.get_by_text("Kaida Sabo").first.click()
+        pg.get_by_text("Published sources").first.wait_for(timeout=30000)
+        scene("real")
         pg.wait_for_timeout(3500)
-        smooth_to(pg, "form", "center")
+        smooth_to(pg, "[data-tour=sources]")
 
         hold()
         pg.goto(WEB + "/contractors")

@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("FIELDPROOF_AI", "off")  # seeding is deterministic; AI runs live in the demo
+os.environ["FIELDPROOF_ALERT_SCAN"] = "off"  # no alerts for half-built states; one baseline check runs at the end
 
 BASE = Path(__file__).resolve().parent
 
@@ -446,8 +447,45 @@ ok(c.post(f"/api/community-reports/{cr1['id']}/triage", headers=H_VER, json={
 ok(c.post(f"/api/public/projects/{proj['ref']}/reports", data={
     "category": "other", "name": "Hauwa, community health volunteer", "consent": "true",
     "message": "We were told the clinic will have a delivery bed, fridge for vaccines and solar. Nothing has come. Please check before they say it is finished."}))
-ok(c.post(f"/api/public/projects/{proj['ref']}/reports", data={
-    "category": "progress_seen", "message": "Today a lorry brought blocks and two men were working on the east side."}))
+from app.db import SessionLocal  # noqa: E402
+from app.routes_ops import receive_message, scan  # noqa: E402
+
+with SessionLocal() as s:  # arrives by WhatsApp, through the same path as the messaging webhook
+    receive_message(s, "whatsapp", "seed-resident-1", f"{proj['ref']} Today one lorry bring blocks and two men dey work for the east side.")
+
+# ---------------------------------------------------------------- a real project, from the public record only
+
+print("Adding a public-record project (real, cited sources; no FieldProof inspection yet) ...")
+real = ok(c.post("/api/projects", headers=H_PM, json={
+    "name": "Kaida Sabo Primary Health Centre (renovation)", "category": "Health infrastructure",
+    "description": "Renovation of the primary health centre serving Kaida Sabo community, Gwagwalada Area Council, FCT, reported as "
+                   "carried out by the FCT Community and Social Development Project (CSDP). Entered from published sources only: "
+                   "no budget or contract figures are public, and FieldProof has no inspection of this site yet.",
+    "location_name": "Kaida Sabo, Gwagwalada Area Council, FCT (approximate location)", "lat": 8.9417, "lng": 7.0833,
+    "site_radius_m": 3000, "lifecycle_stage": "physical_verification", "is_simulated": False, "data_source": "public_record",
+    "objectives": "A working primary health centre for Kaida Sabo community.",
+    "expected_beneficiaries": "Kaida Sabo community (published estimates differ: over 5,000 to over 12,000 residents)",
+    "sources": [
+        {"date": "2024-09", "publisher": "BudgIT Tracka", "title": "A befitting Health Care Facility for Kadia Sabo after 5 decades of despair",
+         "url": "https://impact.tracka.ng/a-befitting-health-care-facility-for-kadia-sabo-after-2-decades-of-suffering/",
+         "finding": "Reports the centre was renovated by the FCT CSDP by September 2024, after community town halls and letters."},
+        {"date": "2025-02-02", "publisher": "SaharaReporters",
+         "title": "FCT Administration Renovates Dilapidated Primary Health Centre After SaharaReporters' Report, Fails To Equip It",
+         "url": "https://saharareporters.com/2025/02/02/fct-administration-renovates-dilapidated-primary-health-centre-after-saharareporters",
+         "finding": "Reports the renovated centre was not equipped and had not been opened."},
+        {"date": "2026-02", "publisher": "BudgIT Tracka 2024/2025 report, as reported by Politics Nigeria",
+         "title": "TRACKA report flags 92 fraudulent projects valued at N15 billion",
+         "url": "https://politicsnigeria.com/2026/02/08/shocker-tracka-report-flags-92-fraudulent-projects-valued-at-n15-billion-under-tinubus-govt/",
+         "finding": "Lists the Kaida Sabo revitalisation among success stories of citizen engagement."},
+    ]}))
+for n, w, req in [("Renovation of the building", 60, ["Exterior and interior photographs"]),
+                  ("Equipping (beds, delivery, cold chain)", 25, ["Equipment inventory with photographs"]),
+                  ("Staffing and opening to patients", 15, ["Staff roster", "Utilisation check"])]:
+    ok(c.post(f"/api/projects/{real['id']}/milestones", headers=H_PM, json={
+        "name": n, "weight_pct": w, "payment_amount": 0, "required_evidence": req, "completion_criteria": f"{n} confirmed on site."}))
+
+with SessionLocal() as s:  # baseline verdicts: projects that start out needing payments held raise their first alert
+    scan(s)
 
 st = ok(c.get(f"/api/projects/{PID}", headers=H_PM))["state"]
 d = ok(c.get(f"/api/projects/{PID}/discrepancies", headers=H_PM))

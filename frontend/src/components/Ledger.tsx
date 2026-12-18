@@ -4,13 +4,13 @@ import { pct } from "@/lib/api";
 import { cx } from "./ui";
 
 /** Claim vs reality: reported (hatched), independently observed, human-verified, and payment released. */
-export function Ledger({ reported, observed, verified, paid, compact }: {
-  reported: number; observed: number | null; verified: number | null; paid?: number | null; compact?: boolean;
+export function Ledger({ reported, observed, verified, paid, compact, labels, paidLabel }: {
+  reported: number; observed: number | null; verified: number | null; paid?: number | null; compact?: boolean; labels?: [string, string, string]; paidLabel?: string;
 }) {
   const rows: [string, number | null, string, string][] = [
-    ["Contractor says", reported, "hatch", "text-claim"],
-    ["Inspector saw", observed, "bg-observed", "text-observed"],
-    ["Verified", verified, "bg-verified", "text-verified"],
+    [labels?.[0] || "Contractor says", reported, "hatch", "text-claim"],
+    [labels?.[1] || "Inspector saw", observed, "bg-observed", "text-observed"],
+    [labels?.[2] || "Verified", verified, "bg-verified", "text-verified"],
   ];
   return (
     <div className={cx("relative", compact ? "space-y-[3px]" : "space-y-1.5")}>
@@ -28,7 +28,7 @@ export function Ledger({ reported, observed, verified, paid, compact }: {
       {paid != null && (
         <div className={cx("pointer-events-none absolute top-[-3px] bottom-[-3px]", compact ? "left-0 right-10" : "left-[112px] right-12")}>
           <div className="absolute inset-y-0 border-l-2 border-dashed border-ink" style={{ left: `${Math.min(100, paid)}%` }}>
-            {!compact && <span className="absolute -top-4 -translate-x-1/2 whitespace-nowrap bg-ink px-1 text-[10.5px] font-semibold text-paper">PAID {pct(paid)}</span>}
+            {!compact && <span className="absolute -top-4 -translate-x-1/2 whitespace-nowrap bg-ink px-1 text-[10.5px] font-semibold text-paper">{paidLabel || "PAID"} {pct(paid)}</span>}
           </div>
         </div>
       )}

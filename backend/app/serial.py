@@ -39,6 +39,7 @@ def project_dict(db: Session, p: Project) -> dict:
         "planned_start": iso(p.planned_start), "expected_completion": iso(p.expected_completion),
         "approved_scope": p.approved_scope, "objectives": p.objectives, "expected_beneficiaries": p.expected_beneficiaries,
         "lifecycle_stage": p.lifecycle_stage, "handover_status": p.handover_status, "is_simulated": p.is_simulated,
+        "data_source": p.data_source or "", "sources": p.sources or [],
         "created_at": iso(p.created_at),
         "identity": {  # FR-02 project identity
             "project_id": p.id, "ref": p.ref, "funding_ref": p.funding_ref,

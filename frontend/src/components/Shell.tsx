@@ -14,6 +14,7 @@ export const useSession = () => useContext(SessionCtx)!;
 
 const NAV = [
   { href: "/dashboard", label: "Portfolio", glyph: "▦" },
+  { href: "/alerts", label: "Alerts", glyph: "◉" },
   { href: "/queue", label: "Verification queue", glyph: "◎" },
   { href: "/capture", label: "Field capture", glyph: "⌖" },
   { href: "/contractors", label: "Contractor records", glyph: "◇" },
@@ -42,6 +43,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
 
   useEffect(() => setMenu(false), [path]);
+
+  // unread alerts: refreshed on navigation, every 30 s, and when the alerts page marks some read
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!getSession()) return;
+    let live = true;
+    const load = () => api("/api/alerts").then((a) => live && setUnread(a.unread)).catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    window.addEventListener("fieldproof:alerts", load);
+    return () => { live = false; clearInterval(t); window.removeEventListener("fieldproof:alerts", load); };
+  }, [path]);
 
   useEffect(() => {
     const s = getSession();
@@ -87,6 +100,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               path.startsWith(n.href) || (n.href === "/dashboard" && path.startsWith("/projects"))
                 ? "bg-paper/10 text-white" : "text-paper/65 hover:bg-paper/5 hover:text-paper")}>
             <span className="w-4 text-center text-[13px] opacity-80">{n.glyph}</span>{n.label}
+            {n.href === "/alerts" && unread > 0 && <span className="ml-auto rounded-full bg-critical px-1.5 text-[11px] font-semibold text-white">{unread}</span>}
           </Link>
         ))}
       </nav>
@@ -118,6 +132,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen flex-col md:flex-row">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-paper/10 bg-ink px-4 py-3 text-paper md:hidden">
           <Logo small />
+          <Link href="/alerts" className="ml-auto mr-3 text-[13px] text-paper/80">Alerts{unread > 0 && <span className="ml-1 rounded-full bg-critical px-1.5 text-[11px] font-semibold text-white">{unread}</span>}</Link>
           <button onClick={() => setMenu(true)} aria-label="Open menu" className="rounded-[3px] border border-paper/20 px-2.5 py-1 text-[13px]">Menu</button>
         </header>
         {menu && (

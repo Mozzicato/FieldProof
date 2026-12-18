@@ -165,7 +165,10 @@ def project_state(db: Session, p: Project) -> dict:
     # freshness matters where inspections still stand in for verification: claims above verified progress
     live = [m for m in milestones_out if m["observed_age_days"] is not None and m["reported_pct"] > (m["verified_pct"] or 0)]
 
+    stale_n = sum(1 for m in live if m["observed_stale"])
+    inspected = any(m["observed_at"] for m in milestones_out)
     return {
+        "verdict": verdict_of(gate, sev_counts, stale_n, adjusted_contract, inspected, disbursed),
         "progress": {
             "reported_pct": reported,
             "observed_pct": obs_overall,
@@ -221,6 +224,28 @@ def project_state(db: Session, p: Project) -> dict:
         "outstanding_evidence": [
             {"milestone_id": m["id"], "milestone": m["name"], "item": i} for m in milestones_out for i in m["outstanding_evidence"]],
     }
+
+
+# ---------------------------------------------------------------- the verdict
+
+def verdict_of(gate: dict, sev: dict, stale: int, contract: float, inspected: bool, disbursed: float) -> dict:
+    """One plain-language call on paying, for people who will not read the detail. Recommendations, not findings."""
+    cur_ahead = gate["paid_ahead_of_verified"]
+    holds = sum(1 for r in gate["milestones"] if r["status"] == "hold")
+    serious = (sev.get("critical") or 0) + (sev.get("high") or 0)
+    material = cur_ahead > max(1.0, 0.02 * (contract or 0))
+    if not inspected and not disbursed and not holds:
+        tone, label = "check", "Awaiting first inspection"
+    elif material and (holds or serious):
+        tone, label = "stop", "Hold further payment"
+    elif holds or serious or stale or material:
+        tone, label = "check", "Check before paying"
+    elif gate["recommended_release"] > 0:
+        tone, label = "go", "Ready to release"
+    else:
+        tone, label = "go", "Evidence supports payments"
+    return {"tone": tone, "label": label, "paid_ahead_of_verified": cur_ahead, "holds": holds, "serious": serious,
+            "stale": stale, "recommended_release": gate["recommended_release"]}
 
 
 # ---------------------------------------------------------------- payment release gate

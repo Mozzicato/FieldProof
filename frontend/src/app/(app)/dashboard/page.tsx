@@ -6,13 +6,9 @@ import { Ledger, LedgerKey } from "@/components/Ledger";
 import { useSession } from "@/components/Shell";
 import { Empty, ErrorNote, Severity, Stat } from "@/components/ui";
 import { api, human, moneyShort, pct } from "@/lib/api";
-import { TONE, verdict } from "@/lib/verdict";
+import { TONE, Verdict } from "@/lib/verdict";
 
-function projectVerdict(p: any) {
-  const s = p.measures.evidence_consistency.by_severity;
-  return verdict({ paidAhead: p.gate?.paid_ahead_of_verified || 0, holds: p.gate?.holds || 0, release: p.gate?.recommended_release || 0,
-    serious: (s.critical || 0) + (s.high || 0), stale: p.measures.observation_freshness?.stale_milestones || 0, contract: p.finance.adjusted_contract_value });
-}
+const projectVerdict = (p: any): Verdict => p.verdict;
 
 export default function Dashboard() {
   const { session } = useSession();
@@ -45,7 +41,7 @@ export default function Dashboard() {
       <ErrorNote error={error} />
 
       <div className="card mb-6 grid grid-cols-2 [&>*]:border-rule max-md:[&>*]:border-b md:grid-cols-5 md:divide-x md:divide-rule" data-tour="portfolio">
-        <Stat label="Projects" value={ps.length} sub={`${ps.filter((p) => p.is_simulated).length} simulated`} />
+        <Stat label="Projects" value={ps.length} sub={[`${ps.filter((p) => p.is_simulated).length} simulated`, ps.some((p) => p.data_source === "public_record") && `${ps.filter((p) => p.data_source === "public_record").length} real (public record)`].filter(Boolean).join(" · ")} />
         <Stat label="Paid so far" value={moneyShort(disbursed)} sub={`of ${moneyShort(contract)} (${contract ? pct((100 * disbursed) / contract) : "—"})`} />
         <Stat label="Paid ahead of verified work" value={moneyShort(ahead)} sub={`${holds} milestone payment${holds === 1 ? "" : "s"} on hold`} tone={ahead ? "text-critical" : "text-verified"} />
         <Stat label="Open issues" value={openCount} sub="records that disagree" tone={openCount ? "text-high" : ""} />
@@ -70,6 +66,7 @@ export default function Dashboard() {
                 <div className="flex items-center gap-2">
                   <span className="id text-mute">{p.ref}</span>
                   {p.is_simulated && <span className="rounded-[2px] bg-claim-soft px-1.5 text-[10px] font-semibold uppercase tracking-wider text-claim">Simulated</span>}
+                  {p.data_source === "public_record" && <span className="rounded-[2px] bg-observed-soft px-1.5 text-[10px] font-semibold uppercase tracking-wider text-observed">Real · public record</span>}
                 </div>
                 <div className="mt-0.5 font-semibold leading-snug">{p.name}</div>
                 <span className={`mt-1.5 inline-block rounded-[2px] px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${TONE[v.tone].chip}`}>{v.label}</span>

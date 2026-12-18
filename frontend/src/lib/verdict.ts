@@ -1,22 +1,6 @@
-/** One plain-language call per project, so anyone can tell at a glance what the evidence says about paying. */
+/** The verdict is computed on the server (analysis.verdict_of), so every screen and every alert agree. */
 export type Tone = "stop" | "check" | "go";
-
-export interface VerdictInput {
-  paidAhead: number;      // disbursed minus value of human-verified work
-  holds: number;          // milestone payments the gate holds
-  release: number;        // verified, unpaid work that can be released now
-  serious: number;        // open critical/high discrepancies
-  stale: number;          // milestones relying on a stale inspection
-  contract: number;       // adjusted contract value
-}
-
-export function verdict(v: VerdictInput): { tone: Tone; label: string } {
-  const material = v.paidAhead > Math.max(1, 0.02 * (v.contract || 0));
-  if (material && (v.holds > 0 || v.serious > 0)) return { tone: "stop", label: "Hold further payment" };
-  if (v.holds > 0 || v.serious > 0 || v.stale > 0 || material) return { tone: "check", label: "Check before paying" };
-  if (v.release > 0) return { tone: "go", label: "Ready to release" };
-  return { tone: "go", label: "Evidence supports payments" };
-}
+export type Verdict = { tone: Tone; label: string; paid_ahead_of_verified: number; holds: number; serious: number; stale: number; recommended_release: number };
 
 export const TONE: Record<Tone, { chip: string; band: string; bar: string; text: string }> = {
   stop: { chip: "bg-critical text-white", band: "bg-critical/[0.05] border-critical/30", bar: "bg-critical", text: "text-critical" },

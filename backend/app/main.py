@@ -10,15 +10,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from . import ai
-from .db import Base, SessionLocal, engine
+from .db import Base, SessionLocal, add_missing_columns, engine
 from .routes_core import router as core
 from .routes_evidence import router as evidence
 from .routes_intel import router as intel
+from .routes_ops import router as ops
+from .routes_ops import schedule_scan
 from .routes_public import router as public
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("fieldproof")
 Base.metadata.create_all(engine)
+add_missing_columns()
 
 
 def _keepalive(url: str, every: int, stop: threading.Event):
@@ -56,6 +59,17 @@ app.include_router(core)
 app.include_router(evidence)
 app.include_router(intel)
 app.include_router(public)
+app.include_router(ops)
+
+
+@app.middleware("http")
+async def watch_verdicts(request, call_next):
+    """After any successful change, re-check project verdicts in the background and raise alerts on a change."""
+    resp = await call_next(request)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and resp.status_code < 400 and request.url.path.startswith("/api/") \
+            and not request.url.path.startswith(("/api/demo/reset", "/api/auth/", "/api/alerts")):
+        schedule_scan()
+    return resp
 
 
 @app.get("/api/health")

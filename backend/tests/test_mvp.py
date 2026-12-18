@@ -212,3 +212,71 @@ def test_impact_model_and_demo_reset_guard(client):
     assert m["exposure_avg"]["fp"]["mean"] < m["exposure_avg"]["base"]["mean"]
     assert r["tradeoffs"][0]["value"]["mean"] > 0  # honest contractors wait longer: reported, not hidden
     assert client.post("/api/demo/reset", headers=h(client, "amaka@northbridge.demo")).status_code == 403
+
+
+# ---------------------------------------------------------------- verdicts, alerts, messaging, memo, public record
+
+def _by_ref(client, hp):
+    return {p["ref"]: p for p in client.get("/api/projects", headers=hp).json()}
+
+
+def test_backend_verdicts(client):
+    ps = _by_ref(client, h(client, "amaka@northbridge.demo"))
+    assert ps["FP-2026-0002"]["verdict"]["label"] == "Hold further payment"
+    assert ps["FP-2026-0004"]["verdict"]["tone"] == "check"
+    assert ps["FP-2026-0003"]["verdict"]["tone"] == "go"
+
+
+def test_alert_raised_when_verdict_changes(client):
+    hp = h(client, "amaka@northbridge.demo")
+    first = client.get("/api/alerts", headers=hp).json()
+    assert any(a["project_ref"] == "FP-2026-0002" and a["tone"] == "stop" for a in first["alerts"])
+    assert first["channels"]["in_app"] is True
+    bore = _by_ref(client, hp)["FP-2026-0003"]
+    ms = client.get(f"/api/projects/{bore['id']}", headers=hp).json()["milestones"][0]
+    r = client.post(f"/api/projects/{bore['id']}/financial-records", headers=hp, json={
+        "record_type": "payment", "amount": 2_000_000, "record_date": "2026-12-10", "reference": "PV-TEST-1", "milestone_id": ms["id"],
+        "description": "Extra payment", "override_reason": "Test: paying above the verified value"})
+    assert r.status_code == 200, r.text
+    after = client.get("/api/alerts", headers=hp).json()
+    new = [a for a in after["alerts"] if a["project_ref"] == "FP-2026-0003"]
+    assert new and new[0]["from_tone"] == "go" and new[0]["tone"] in ("check", "stop") and new[0]["unread"]
+    assert client.post(f"/api/alerts/{new[0]['id']}/read", headers=hp).status_code == 200
+    assert not [a for a in client.get("/api/alerts", headers=hp).json()["alerts"] if a["id"] == new[0]["id"]][0]["unread"]
+    # another organisation never sees these alerts
+    assert all(a["project_ref"] != "FP-2026-0003" for a in client.get("/api/alerts", headers=h(client, "ibrahim@sahelbuild.demo")).json()["alerts"])
+
+
+def test_reports_by_whatsapp_and_sms(client, project, monkeypatch):
+    url = "/api/inbound/whatsapp"
+    monkeypatch.delenv("FIELDPROOF_INBOUND_TOKEN", raising=False)
+    monkeypatch.delenv("TWILIO_AUTH_TOKEN", raising=False)
+    assert client.post(url, data={"From": "whatsapp:+2348000000001", "Body": "x"}).status_code == 503
+    monkeypatch.setenv("FIELDPROOF_INBOUND_TOKEN", "t0k")
+    assert client.post(url + "?token=bad", data={"From": "x", "Body": "x"}).status_code == 403
+    r = client.post(url + "?token=t0k", data={"From": "whatsapp:+2348000000001",
+                                              "Body": f"{project['ref'].lower()} dem never come site, no builders for 3 weeks"})
+    assert r.status_code == 200 and "<Message>" in r.text and "received" in r.text
+    r = client.post("/api/inbound/sms?token=t0k", json={"from": "+2348000000002", "body": "no code here, just complaints"})
+    assert r.json()["report_id"] is None and "project code" in r.json()["reply"]
+    hp = h(client, "amaka@northbridge.demo")
+    reports = client.get(f"/api/projects/{project['id']}/community-reports", headers=hp).json()["reports"]
+    wa = [x for x in reports if x["message"].startswith("dem never come site")]
+    assert wa and wa[0]["channel"] == "whatsapp" and wa[0]["category"] == "no_work" and wa[0]["reporter"] == "Anonymous"
+    assert "+2348000000001" not in str(reports)  # the phone number is never stored
+
+
+def test_payment_memo(client, project):
+    hp = h(client, "amaka@northbridge.demo")
+    r = client.get(f"/api/projects/{project['id']}/payment-memo.pdf", headers=hp)
+    assert r.status_code == 200 and r.content[:4] == b"%PDF"
+    pub = client.get(f"/api/public/reports/{r.headers['x-report-id']}").json()
+    assert pub["summary"]["document"] == "payment_memo" and pub["summary"]["verdict"] == "Hold further payment"
+
+
+def test_public_record_project(client):
+    p = _by_ref(client, h(client, "amaka@northbridge.demo"))["FP-2026-0005"]
+    assert p["data_source"] == "public_record" and not p["is_simulated"] and len(p["sources"]) == 3
+    assert all(s["url"].startswith("https://") for s in p["sources"])
+    assert p["verdict"]["label"] == "Awaiting first inspection"
+    assert all(x["ref"] != "FP-2026-0005" for x in client.get("/api/public/demo").json()["projects"])

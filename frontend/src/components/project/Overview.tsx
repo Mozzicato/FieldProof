@@ -7,7 +7,7 @@ import { Ledger, LedgerKey } from "../Ledger";
 import SiteMap from "../SiteMap";
 import ReleaseGate from "./ReleaseGate";
 import Timeline from "./Timeline";
-import { verdict, TONE } from "@/lib/verdict";
+import { TONE, Verdict } from "@/lib/verdict";
 import { Collapse, cx, Info, Ref, Section, Severity } from "../ui";
 import { useProject } from "./ctx";
 
@@ -32,10 +32,12 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
   const held = (g?.milestones || []).filter((r: any) => r.status === "hold");
   const serious = open.filter((x) => ["critical", "high"].includes(x.severity)).length;
   const stale = me.observation_freshness.stale_milestones || 0;
-  const v = verdict({ paidAhead: g?.paid_ahead_of_verified || 0, holds: held.length, release: g?.recommended_release || 0,
-    serious, stale, contract: fn.adjusted_contract_value });
+  const v: Verdict = st.verdict;
+  const awaiting = v.label === "Awaiting first inspection";
   const t = TONE[v.tone];
   const steps: [string, () => void][] = [];
+  if (awaiting) steps.push(["Send an independent inspector for a first visit, with photos, GPS and a milestone-by-milestone check", () => goTab("evidence")]);
+  if (p.data_source === "public_record") steps.push([`Read the ${p.sources.length} published source${p.sources.length === 1 ? "" : "s"} below and record what they claim`, () => scrollTo("sources")]);
   if (g?.recommended_release > 0) steps.push([`Release ${moneyShort(g.recommended_release, cur)} for work that is verified and unpaid`, () => scrollTo("gate")]);
   if (held.length) steps.push([`Send an independent inspector to check "${held[0].name}"${held.length > 1 ? ` and ${held.length - 1} more milestone${held.length > 2 ? "s" : ""}` : ""}`, () => scrollTo("gate")]);
   if (serious) steps.push([`Review ${serious} serious discrepanc${serious > 1 ? "ies" : "y"} the rules found`, () => goTab("discrepancies")]);
@@ -51,7 +53,9 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
             <span className={cx("absolute inset-y-0 left-0 w-1.5", t.bar)} />
             <span className={cx("inline-block rounded-[2px] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider", t.chip)}>{v.label}</span>
             <p className="mt-3 font-serif text-[21px] leading-snug md:text-[25px]">
-              {(g?.paid_ahead_of_verified || 0) > 0 ? (
+              {awaiting ? (
+                <>Nobody independent has inspected this project yet, so nothing about it is verified.</>
+              ) : (g?.paid_ahead_of_verified || 0) > 0 ? (
                 <><b className={t.text}>{moneyShort(g.paid_ahead_of_verified, cur)}</b> has been paid for work nobody independent has confirmed.</>
               ) : gap > 0 ? (
                 <>Payments are covered by verified work, but the contractor&apos;s claim of {pct(pr.reported_pct)} is ahead of what inspectors saw.</>
@@ -93,7 +97,24 @@ export default function Overview({ goTab }: { goTab: (t: string) => void }) {
         </div>
       </div>
 
-      <ReleaseGate />
+      {p.data_source === "public_record" && (
+        <Section tour="sources" title="Published sources" hint="This is a real project. Everything below comes from published reports, each linked. FieldProof has not inspected it; the next step is an independent visit.">
+          <ol className="card divide-y divide-rule">
+            {(p.sources || []).map((src: any, i: number) => (
+              <li key={i} className="grid gap-1 px-4 py-3 sm:grid-cols-[110px_1fr] sm:gap-4">
+                <div className="text-[12.5px] font-semibold text-ink-2">{src.date}</div>
+                <div>
+                  <div className="text-[14px]">{src.finding}</div>
+                  <a href={src.url} target="_blank" rel="noreferrer" className="mt-0.5 block text-[12.5px] text-observed underline">{src.publisher}: {src.title}</a>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-2 text-[12px] text-mute">Published reports can disagree or go out of date. They are leads for an inspection, not verified evidence.</p>
+        </Section>
+      )}
+
+      {p.data_source !== "public_record" && <ReleaseGate />}
       <Timeline />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_1fr]">

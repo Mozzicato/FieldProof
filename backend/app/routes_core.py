@@ -187,6 +187,8 @@ class ProjectIn(BaseModel):
     lifecycle_stage: str = "approved"
     handover_status: str = "not_completed"
     is_simulated: bool = False
+    data_source: str = ""
+    sources: list[dict] = []
 
 
 def _next_ref(db: Session) -> str:
@@ -234,6 +236,7 @@ def list_projects(actor: Actor = Depends(current_actor), db: Session = Depends(g
         d["progress"] = st["progress"]
         d["finance"] = {k: st["finance"][k] for k in ("disbursed", "disbursed_pct_of_contract", "adjusted_contract_value")}
         d["measures"] = st["measures"]
+        d["verdict"] = st["verdict"]
         d["gate"] = {k: st["release_gate"][k] for k in ("paid_ahead_of_verified", "paid_ahead_of_observed", "recommended_release", "held_claims")}
         d["gate"]["holds"] = sum(1 for r in st["release_gate"]["milestones"] if r["status"] == "hold")
         out.append(d)

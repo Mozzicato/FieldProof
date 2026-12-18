@@ -38,6 +38,11 @@ def _origin(request: Request) -> str:
     return (os.environ.get("FIELDPROOF_PUBLIC_URL") or request.headers.get("origin") or "http://localhost:3000").rstrip("/")
 
 
+def messaging_numbers() -> dict:
+    """Phone numbers residents can text or WhatsApp a report to (configured per deployment)."""
+    return {"whatsapp": os.environ.get("FIELDPROOF_WHATSAPP_NUMBER") or None, "sms": os.environ.get("FIELDPROOF_SMS_NUMBER") or None}
+
+
 def _public_project(db: Session, ref: str) -> Project:
     p = db.scalar(select(Project).where(Project.ref == ref))
     page = db.get(PublicPage, p.id) if p else None
@@ -76,6 +81,7 @@ def public_project(ref: str, db: Session = Depends(get_db)):
         "community_reports": {"received": len(reports), "accepted": sum(r.status == "accepted" for r in reports),
                               "awaiting_review": sum(r.status == "new" for r in reports)},
         "categories": [{"key": k, "label": CATEGORY_LABEL[k]} for k in COMMUNITY_CATEGORIES],
+        "channels": messaging_numbers(),
         "note": "A gap between what the contractor says and what independent inspectors saw is a reason to look closer, "
                 "not a finding of wrongdoing.",
     }
@@ -142,7 +148,8 @@ def _report_dict(db: Session, r: CommunityReport, p: Project) -> dict:
             "received_at": r.received_at.isoformat(), "status": r.status, "lat": r.lat, "lng": r.lng, "distance_from_site_m": dist,
             "reporter": r.reporter_name or "Anonymous", "contact": r.reporter_contact if r.contact_consent else "",
             "has_photo": bool(r.photo_sha256), "photo_sha256": r.photo_sha256 or None,
-            "triaged_by": user_name(db, r.triaged_by), "triage_notes": r.triage_notes, "evidence_id": r.evidence_id}
+            "triaged_by": user_name(db, r.triaged_by), "triage_notes": r.triage_notes, "evidence_id": r.evidence_id,
+            "channel": r.channel or "web"}
 
 
 @router.get("/projects/{pid}/public-page")
@@ -295,7 +302,17 @@ def site_sign(pid: str, request: Request, actor: Actor = Depends(current_actor),
     c.drawCentredString(W / 2, 45 * mm, url)
     c.setFillColor(mute)
     c.setFont("Helvetica", 10)
-    c.drawCentredString(W / 2, 36 * mm, "Reports can be anonymous. Independent monitors review every report before it is used.")
+    nums = messaging_numbers()
+    if nums["whatsapp"] or nums["sms"]:
+        how = " or ".join(x for x in (f"WhatsApp {nums['whatsapp']}" if nums["whatsapp"] else "", f"SMS {nums['sms']}" if nums["sms"] else "") if x)
+        c.setFillColor(ink)
+        c.setFont("Helvetica-Bold", 11)
+        c.drawCentredString(W / 2, 39.5 * mm, f"No smartphone? Send \"{p.ref} what you saw\" by {how}")
+        c.setFillColor(mute)
+        c.setFont("Helvetica", 9)
+        c.drawCentredString(W / 2, 34 * mm, "Reports can be anonymous. Independent monitors review every report before it is used.")
+    else:
+        c.drawCentredString(W / 2, 36 * mm, "Reports can be anonymous. Independent monitors review every report before it is used.")
     c.drawCentredString(W / 2, 30 * mm, "FieldProof - Prove what was promised. Verify what was delivered.")
     if p.is_simulated:
         c.setFillColor(accent)
@@ -412,8 +429,10 @@ def reset_demo(actor: Actor = Depends(current_actor), db: Session = Depends(get_
     try:
         if time.time() - _last_reset < 60:
             raise HTTPException(429, "The demo was reset less than a minute ago")
-        engine.dispose()
-        Base.metadata.drop_all(engine)
+        from .routes_ops import _scan_lock  # don't drop tables under a running verdict scan
+        with _scan_lock:
+            engine.dispose()
+            Base.metadata.drop_all(engine)
         Base.metadata.create_all(engine)
         for child in STORAGE_DIR.iterdir():
             shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)

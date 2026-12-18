@@ -56,6 +56,12 @@ that wait against inspection cost.
 | **Voice notes in local languages** | A field officer speaks Hausa, Yoruba, Igbo, Pidgin or English. Whisper transcribes it and an LLM drafts a structured inspection for a person to confirm. |
 | **Tamper-evident** | Files are content-addressed (SHA-256). The audit trail is hash-chained. Every PDF report carries a QR code, and anyone can check it on `/verify` (the file is hashed in the browser and never uploaded). |
 | **Built for the field** | Works offline: submissions queue on the phone and are safe to retry. The layout works on mobile. Each site has a satellite view. |
+| **One call per project** | Every project gets a plain verdict, worked out on the server: *Hold further payment*, *Check before paying*, *Ready to release*, *Evidence supports payments* or *Awaiting first inspection*, with the next steps to take. |
+| **Alerts** | When a project's call gets worse (for example a payment goes out ahead of the evidence and it turns to *Hold*), the funder and the owner get an alert in FieldProof, and by email, WhatsApp or a team-chat webhook when those are set up. |
+| **Payment memo to sign** | One A4 page for the person approving a payment: the verdict, the amount the evidence supports per milestone, the reasons, a decision box and signature lines. It carries a QR code and is registered, so `/verify` can check it like any report. |
+| **Reports by WhatsApp or SMS** | No smartphone needed. A resident texts `FP-2026-0002 no builders this week` (English, Pidgin or Hausa). The message is filed against the project, the category is guessed, the phone number is stored only as a keyed hash, and the sender gets a reply. It goes through the same independent review as web reports. |
+| **Public page in five languages** | The site page and report form are in English, Hausa, Yorùbá, Igbo and Nigerian Pidgin. |
+| **A real project** | FP-2026-0005, Kaida Sabo Primary Health Centre (FCT), is loaded from the public record with linked sources (BudgIT Tracka, SaharaReporters). It is marked *awaiting first inspection*: nothing about it is treated as verified. |
 | **Trend and forecast** | Reported, observed, verified and paid lines over time against the planned curve. Completion is forecast from the independently observed rate, never from claims. |
 
 | | |
@@ -103,6 +109,11 @@ Open the live app and click **Take the 3-minute guided tour**. It switches roles
 6. **Public page.** Open `/p/FP-2026-0002` on a phone and send a report as a resident would.
 7. **Contractor records.** Gombe Civil Works shows 100% of claimed work confirmed, Tri-Star 81% and Sahel BuildWorks 62%.
 8. **Report.** Download the assurance PDF, then drop it on `/verify` to check that it is genuine.
+9. **Payment memo.** On the project, click **Payment memo to sign (PDF)**: the one page an approver signs.
+10. **Alerts.** The sidebar's **Alerts** shows the project that turned to *Hold*.
+11. **Phone report.** On **Community**, send a test WhatsApp or SMS report in Pidgin and see it arrive with a WhatsApp badge.
+12. **Languages.** Open the public page and switch to Hausa, Yorùbá, Igbo or Pidgin.
+13. **Real project.** Open FP-2026-0005 to see a real health centre with its published sources, waiting for a first inspection.
 
 Anyone can **Reset demo data** from the sidebar, so feel free to try things.
 
@@ -172,7 +183,7 @@ QR codes. Rule thresholds, including the inspection half-life and stale limit, c
 ## Tests
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest -q      # 18 tests
+cd backend && .venv/Scripts/python -m pytest -q      # 23 tests
 ```
 
 They cover the PRD §19 acceptance criteria:
@@ -198,6 +209,10 @@ They also cover the features added beyond the PRD:
 - the site sign
 - contractor track records
 - the impact model and the reset guard
+- server-side verdicts and alerts when a verdict gets worse
+- reports by WhatsApp and SMS
+- the payment memo
+- the real public-record project
 
 ## API (main endpoints)
 
@@ -213,6 +228,9 @@ They also cover the features added beyond the PRD:
 | `POST /api/community-reports/{id}/triage` | Accept as evidence or dismiss (independent organisations only) |
 | `GET /api/projects/{id}/site-sign.pdf` | Printable A4 sign with QR code |
 | `GET /api/contractors` | Contractor track records over visible projects |
+| `GET /api/alerts` · `POST /api/alerts/{id}/read` | Alerts when a project's call gets worse, and which channels are set up |
+| `GET /api/projects/{id}/payment-memo.pdf` | One-page payment decision memo with QR, registered for `/verify` |
+| `POST /api/inbound/whatsapp` · `POST /api/inbound/sms` | Twilio webhook (or JSON `{from, body}`) for community reports by phone |
 | `GET /api/public/impact` | Simulated impact model, sensitivity |
 | `POST /api/demo/reset` | Restore the demo (only with `FIELDPROOF_DEMO_RESET=on`, `.demo` accounts) |
 
@@ -233,7 +251,7 @@ Full interactive docs are at `/docs`.
 ## Roadmap
 
 1. **Pilot with one funder and one state:** calibrate the model on real inspection reports and payment vouchers, and measure override rates.
-2. **WhatsApp / USSD channel** for community reports, for places where smartphones are rare.
+2. **Live WhatsApp/SMS number and USSD** for community reports. The intake is built; it needs a Twilio (or local aggregator) number.
 3. **External anchoring** of the audit-chain head (public timestamping), so reports stay verifiable even if FieldProof is offline.
 4. **Integrations:** read payments from IFMIS/GIFMIS exports, and publish to Open Contracting (OCDS) data.
 5. **Satellite change detection** between inspections, to rank which sites to visit next.
@@ -242,6 +260,7 @@ Full interactive docs are at `/docs`.
 
 - **API on Render** from [render.yaml](render.yaml) (free plan). The start command seeds the demo only when the database is empty, and `FIELDPROOF_DEMO_RESET=on` is set.
 - **Keep-alive:** the API pings its own `/api/health` every 10 minutes, and [.github/workflows/keepalive.yml](.github/workflows/keepalive.yml) pings it from GitHub Actions as a backup.
+- **Optional channels:** email, WhatsApp/SMS and webhook settings are listed in [backend/.env.example](backend/.env.example). Without them, alerts stay in-app and the phone numbers are not shown.
 - **Frontend on Vercel:** root `frontend`, with `NEXT_PUBLIC_API_URL` set to the Render URL.
 - **Screenshots:** `uv run --with playwright python scripts/screenshots.py` against a running app.
 - **Pitch deck:** `uv run --with playwright python scripts/render_deck.py` renders `docs/deck/deck.html` to the PDF (run the screenshots first).

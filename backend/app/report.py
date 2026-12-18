@@ -238,3 +238,128 @@ def build_pdf(rec: dict) -> bytes:
 
     doc.build(s, onFirstPage=page, onLaterPages=page)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- payment decision memo (one page, to sign)
+
+TONE_COLOR = {"stop": colors.HexColor("#8f1d1d"), "check": colors.HexColor("#9a6a06"), "go": colors.HexColor("#2f6b4f")}
+DECISION = {"release": "RELEASE", "partial": "PART-RELEASE", "hold": "HOLD", "settled": "Settled", "not_due": "Not due",
+            "not_scheduled": "No schedule"}
+
+
+def _naira(cur, v) -> str:
+    if v is None:
+        return "—"
+    sym = "N" if cur == "NGN" else f"{cur} "  # Helvetica has no naira sign
+    return f"{sym}{v / 1e6:,.2f}m" if abs(v) >= 1e6 else f"{sym}{v:,.0f}"
+
+
+def _qr(url: str, size):
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+    q = QrCodeWidget(url)
+    b = q.getBounds()
+    dr = Drawing(size, size, transform=[size / (b[2] - b[0]), 0, 0, size / (b[3] - b[1]), 0, 0])
+    dr.add(q)
+    return dr
+
+
+def build_memo(rec: dict) -> bytes:
+    p, st = rec["project"], rec["state"]
+    cur, v, g, pr, fn = p["currency"], st["verdict"], st["release_gate"], st["progress"], st["finance"]
+    buf = io.BytesIO()
+    W = 178 * mm
+    today = datetime.now().strftime("%d %b %Y")
+
+    def page(c, d):
+        c.saveState()
+        c.setFont("Helvetica", 7)
+        c.setFillColor(MUTED)
+        c.drawString(16 * mm, 9 * mm, f"FieldProof payment decision memo · {p['ref']} · {rec['verification']['id']} · {today}")
+        if p["is_simulated"]:
+            c.setFillColor(ACCENT)
+            c.setFont("Helvetica-Bold", 7.5)
+            c.drawString(16 * mm, 289 * mm, "SIMULATED DATA - fictional demonstration project")
+        c.restoreState()
+
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=13 * mm, bottomMargin=14 * mm,
+                            title=f"{p['ref']} Payment decision memo", author="FieldProof")
+    s = [Paragraph("PAYMENT DECISION MEMO", ParagraphStyle("k", parent=SMALL, textColor=ACCENT, fontName="Helvetica-Bold")),
+         Paragraph(_e(p["name"]), ParagraphStyle("h", parent=H1, fontSize=15, leading=18)),
+         Paragraph(f"{_e(p['ref'])} · {_e(p['location_name'])} · Contractor {_e(p.get('contractor') or '—')} · "
+                   f"Funder {_e(p.get('funder') or '—')} · Prepared {today} by {_e(rec['generated_by'])}", SMALL),
+         Spacer(1, 6)]
+
+    tone = TONE_COLOR[v["tone"]]
+    if v["paid_ahead_of_verified"] > 0:
+        head = f"{_naira(cur, v['paid_ahead_of_verified'])} has been paid for work nobody independent has confirmed."
+    elif v["recommended_release"] > 0:
+        head = f"{_naira(cur, v['recommended_release'])} of verified, unpaid work can be released."
+    else:
+        head = "Payments made so far are covered by verified work."
+    verdict = Table([[Paragraph(f"<font color='white'><b>{_e(v['label'].upper())}</b></font>", BODY),
+                      Paragraph(f"<b>{_e(head)}</b><br/>Contractor says {_pct(pr['reported_pct'])} · inspector saw {_pct(pr['observed_pct'])} · "
+                                f"verified {_pct(pr['verified_pct'])} · paid {_naira(cur, fn['disbursed'])} "
+                                f"({_pct(fn['disbursed_pct_of_contract'])} of contract)", BODY)]],
+                    colWidths=[44 * mm, W - 44 * mm])
+    verdict.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), tone), ("BOX", (0, 0), (-1, -1), 1, tone),
+                                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+    s += [verdict, Spacer(1, 6)]
+
+    figs = Table([["Recommended to release now", "Claims held (not yet evidence-backed)", "Paid ahead of verified work"],
+                  [_naira(cur, g["recommended_release"]), _naira(cur, g["held_claims"]), _naira(cur, g["paid_ahead_of_verified"])]],
+                 colWidths=[W / 3] * 3)
+    figs.setStyle(TableStyle([("FONT", (0, 0), (-1, 0), "Helvetica", 7.3), ("TEXTCOLOR", (0, 0), (-1, 0), MUTED),
+                              ("FONT", (0, 1), (-1, 1), "Helvetica-Bold", 12.5), ("BOX", (0, 0), (-1, -1), 0.6, LINE),
+                              ("LINEBEFORE", (1, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+    s += [figs, Paragraph("Milestone by milestone", H2)]
+
+    rows = [["Milestone", "Decision", "Claimed", "Verified", "Paid", "Release now", "Main reason"]]
+    for r in g["milestones"]:
+        if r["status"] == "not_scheduled":
+            continue
+        why = r["blockers"][0]["text"] + (f" (+{len(r['blockers']) - 1} more)" if len(r["blockers"]) > 1 else "") if r["blockers"] else r["reason"]
+        rows.append([f"{r['seq']}. {r['name']}", DECISION.get(r["status"], r["status"]), _naira(cur, r["claimed_value"]),
+                     _naira(cur, r["verified_value"]), _naira(cur, r["paid"]),
+                     _naira(cur, r["recommended_release"]) if r["recommended_release"] else "—", why])
+    t = _table(rows, [36 * mm, 18 * mm, 17 * mm, 17 * mm, 17 * mm, 17 * mm, W - 122 * mm])
+    s.append(t)
+
+    s.append(Paragraph("What the recommendation rests on", H2))
+    basis = [f"Latest independent inspection: {_e((rec['last_inspection'] or '')[:10] or 'none on record')}",
+             f"Evidence in: {st['measures']['evidence_completeness']['satisfied']}/{st['measures']['evidence_completeness']['required']} required items",
+             "Only human-verified work supports a release; contractor claims alone support nothing."]
+    if rec["serious"]:
+        basis.append("Serious open issues: " + "; ".join(f"{d['id']} ({d['severity']}) {d['title']}" for d in rec["serious"][:3])
+                     + (f"; and {len(rec['serious']) - 3} more" if len(rec["serious"]) > 3 else ""))
+    s.append(Paragraph("<br/>".join("&bull; " + _e(b) for b in basis), BODY))
+
+    s.append(Paragraph("Decision (tick one)", H2))
+    box = "[&nbsp;&nbsp;&nbsp;]"
+    rel = g["recommended_release"]
+    choices = [Paragraph(f"{box}&nbsp; Approve the recommended release of <b>{_naira(cur, rel)}</b>" if rel else
+                         f"{box}&nbsp; Agree: release nothing now (no verified, unpaid work)", BODY),
+               Paragraph(f"{box}&nbsp; Hold all payments until the next independent inspection", BODY),
+               Paragraph(f"{box}&nbsp; Pay above the recommendation. Reason (recorded in the audit trail):", BODY),
+               Spacer(1, 12)]
+    sig = Table([["Reviewed by (name, role)", "Signature", "Date"], ["", "", ""],
+                 ["Approved by (name, role)", "Signature", "Date"], ["", "", ""]],
+                colWidths=[56 * mm, 44 * mm, 26 * mm], rowHeights=[9, 15, 11, 15])
+    sig.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 7.3), ("TEXTCOLOR", (0, 0), (-1, -1), MUTED),
+                             ("LINEABOVE", (0, 0), (-1, 0), 0.6, INK), ("LINEBELOW", (0, 1), (-1, 1), 0.6, INK),
+                             ("LINEBELOW", (0, 3), (-1, 3), 0.6, INK), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    vv = rec["verification"]
+    qr = [_qr(vv["url"], 30 * mm),
+          Paragraph(f"<b>Check this memo is genuine:</b> scan, or open {_e(vv['url'])} and drop this PDF on the page. "
+                    f"Memo ID {_e(vv['id'])}.", SMALL)]
+    left = Table([[c] for c in choices] + [[sig]], colWidths=[130 * mm])
+    left.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
+    right = Table([[x] for x in qr], colWidths=[44 * mm])
+    right.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("BOX", (0, 0), (-1, -1), 0.6, LINE)]))
+    tail = Table([[left, right]], colWidths=[134 * mm, W - 134 * mm])
+    tail.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    s.append(tail)
+    s.append(Spacer(1, 4))
+    s.append(Paragraph("A recommendation for a person to approve, based on the evidence on record. It is not a finding of misconduct.", SMALL))
+    doc.build(s, onFirstPage=page, onLaterPages=page)
+    return buf.getvalue()

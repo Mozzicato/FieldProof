@@ -49,7 +49,7 @@ export default function Verify() {
       </header>
       <main className="mx-auto max-w-[860px] px-6 py-10">
         <div className="kicker">Is this report genuine?</div>
-        <h1 className="mt-1 font-serif text-[34px] font-semibold tracking-tight">Verify a FieldProof assurance report</h1>
+        <h1 className="mt-1 font-serif text-[34px] font-semibold tracking-tight">Verify a FieldProof report or payment memo</h1>
         <p className="mt-2 max-w-[640px] text-ink-2">
           Drop the PDF below. Your browser computes its SHA-256 fingerprint on this device; the file itself is never uploaded.
           The fingerprint is matched against the register of issued reports. Changing even one character breaks the match.
@@ -110,6 +110,7 @@ export default function Verify() {
 function Details({ r, s }: { r: any; s: any }) {
   return (
     <div className="grid gap-x-8 gap-y-2 bg-sheet px-5 py-4 text-[13px] md:grid-cols-2">
+      <Row k="Document" v={s?.document === "payment_memo" ? <b>Payment decision memo{s.verdict ? ` · verdict at issue: ${s.verdict}` : ""}</b> : "Assurance report"} />
       <Row k="Project" v={<>{s?.ref} · {s?.name}{s?.is_simulated && <span className="ml-2 rounded-[2px] bg-claim-soft px-1.5 text-[10px] font-semibold uppercase text-claim">Simulated</span>}</>} />
       <Row k="Issued" v={`${dt(r.issued_at)} by ${r.issued_by}`} />
       <Row k="Progress at issue" v={s ? `reported ${pct(s.reported_pct)} · observed ${pct(s.observed_pct)} · verified ${pct(s.verified_pct)}` : "—"} />

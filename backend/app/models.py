@@ -103,6 +103,9 @@ class Project(Base):
     lifecycle_stage: Mapped[str] = mapped_column(String(40), default="approved")
     handover_status: Mapped[str] = mapped_column(String(40), default="not_completed")
     is_simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    # "public_record": built from published sources (each cited in `sources`), not from FieldProof's own evidence
+    data_source: Mapped[str | None] = mapped_column(String(40), default="")
+    sources: Mapped[list | None] = mapped_column(JSON, default=list)
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -359,3 +362,30 @@ class CommunityReport(Base):
     triaged_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     triage_notes: Mapped[str] = mapped_column(Text, default="")
     evidence_id: Mapped[str | None] = mapped_column(ForeignKey("evidence.id"), nullable=True)
+    channel: Mapped[str | None] = mapped_column(String(20), default="web")  # web | whatsapp | sms
+
+
+# ---------------------------------------------------------------- alerts
+
+class VerdictState(Base):
+    """The last verdict seen for each project, so a change can raise an alert."""
+    __tablename__ = "verdict_states"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    tone: Mapped[str] = mapped_column(String(10))
+    label: Mapped[str] = mapped_column(String(80))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class Alert(Base):
+    """A project's verdict changed (e.g. it now needs payments held). Shown in-app and pushed to configured channels."""
+    __tablename__ = "alerts"
+    id: Mapped[str] = _id("ALR")
+    org_id: Mapped[str] = mapped_column(ForeignKey("organisations.id"), index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    from_tone: Mapped[str] = mapped_column(String(10), default="")
+    to_tone: Mapped[str] = mapped_column(String(10))
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    read_by: Mapped[list] = mapped_column(JSON, default=list)
+    deliveries: Mapped[list] = mapped_column(JSON, default=list)

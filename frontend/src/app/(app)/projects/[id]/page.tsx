@@ -47,6 +47,11 @@ function ProjectWorkspace() {
   const { p, disc } = data;
   const open = disc.filter((x) => !["resolved", "dismissed"].includes(x.status)).length;
 
+  async function memo() {
+    setBusy(true);
+    try { await download(`/api/projects/${id}/payment-memo.pdf`, `${p.ref}-payment-memo.pdf`); } finally { setBusy(false); }
+  }
+
   async function report() {
     setBusy(true);
     try { await download(`/api/projects/${id}/report.pdf`, `${p.ref}-assurance-report.pdf`); } finally { setBusy(false); }
@@ -57,6 +62,7 @@ function ProjectWorkspace() {
       <div className="border-b border-rule bg-sheet/80">
         <div className="mx-auto max-w-[1280px] px-4 pt-5 md:px-8 md:pt-6">
           {p.is_simulated && <div className="mb-3 inline-block rounded-[2px] bg-claim px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-widest text-white">Simulated data · fictional demonstration project</div>}
+          {p.data_source === "public_record" && <div className="mb-3 inline-block rounded-[2px] bg-observed px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-widest text-white">Real project · from the public record · not yet inspected by FieldProof</div>}
           <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:gap-6">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-mute">
@@ -80,6 +86,7 @@ function ProjectWorkspace() {
                   ))}
                 </div>
               )}
+              {p.data_source !== "public_record" && <button className="btn-claim" data-tour="memo" onClick={memo} disabled={busy}>Payment memo to sign (PDF)</button>}
               <button className="btn-ink" data-tour="report" onClick={report} disabled={busy}>{busy ? "Generating…" : "Assurance report (PDF)"}</button>
             </div>
           </div>
