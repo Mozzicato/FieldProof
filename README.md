@@ -1,138 +1,262 @@
-# FieldProof — Hackathon MVP
+# FieldProof
 
 **Prove what was promised. Verify what was delivered.**
 
-FieldProof is a project-delivery assurance platform for development funders, monitors and assurance teams. It connects four things for each project: the approved scope and budget, the contract and payments, field evidence, and post-completion use. It then flags where they disagree. Product requirements are in [prd.md](prd.md).
+FieldProof is a delivery-assurance platform for public and donor-funded projects. It keeps three records for every
+milestone apart: **what the contractor reported**, **what independent monitors observed** and **what a person verified**.
+It then holds payment until the evidence supports it.
 
-> The demo project is **fictional and labelled as simulated data** throughout the UI and the PDF report (PRD §12).
+| | |
+|---|---|
+| **Live app** | https://fieldproof-zeta.vercel.app (one click, no sign-up, all data simulated) |
+| **Public site page** (what the QR sign at a site opens) | https://fieldproof-zeta.vercel.app/p/FP-2026-0002 |
+| **API** | https://fieldproof-api-n6zo.onrender.com/docs (free plan: the first request after a while can take ~50 s) |
+| **Pitch deck** | [docs/FieldProof_pitch_deck.pdf](docs/FieldProof_pitch_deck.pdf) |
+| **2-minute demo video** | [docs/FieldProof_demo.mp4](docs/FieldProof_demo.mp4) (narrated; subtitles in [.srt](docs/FieldProof_demo.srt)) |
+| **Product requirements** | [prd.md](prd.md) |
 
-## Run it
+> Every organisation, person, place and figure in the demo is **fictional and labelled as simulated data**: in the UI,
+> the PDF reports, the site signs and the public pages.
+
+![Landing page](docs/screenshots/01-landing.png)
+
+---
+
+## The problem
+
+Payment for public works follows the **progress certificate**. The people who write the certificate are the ones paid for progress.
+Independent checks exist, but they arrive months after the money has gone.
+
+| Finding | Figure | Source |
+|---|---|---|
+| Abandoned federal projects (Presidential Projects Assessment Committee, 2011) | **11,886** projects, ~**₦7.78trn** to complete | [The Guardian (Nigeria)](https://guardian.ng/news/senate-moves-to-probe-11-856-abandoned-projects-across-nigeria/), Senate debate 2024 |
+| 2024 federal capital projects with evidence of delivery (BudgIT Tracka) | only **~52%** | BusinessDay, "Report finds only 52% of FG's 2024 capital projects completed" |
+| Projects "delivered" on paper only | **92 projects, ₦15.07bn** | [Vanguard, Feb 2026](https://www.vanguardngr.com/2026/02/budgit-uncovers-92-fraudulent-projects/) |
+| Constituency projects, Jan 2020 – Jun 2021 | 1,308 of 3,265 completed; **643 not started**; 774 with no stated location | Nairametrics, 16 Feb 2022 |
+| ICPC CEPTI tracking, phase 6 | 1,721 projects; officials found **colluding with contractors**; ≥ ₦2bn recovered | [ICPC](https://icpc.gov.ng), Nairametrics, 20 Nov 2024 |
+| Primary health centres (the demo's sector) | ~**20%** of 30,000+ fully functional; in a 6-state audit only **29%** of "revitalised" PHCs met the benchmark | SOFPON via AllAfrica (Nov 2026); BudgIT PHC Accountability Report |
+
+**Evidence that changed the design.** Studies of abandoned projects in Edo and Enugu States list *late payment of
+certificates* among the main causes of abandonment. Contractors' associations say about ₦150bn is owed. A tool that only
+holds money back could make that worse. So the release gate also says **release now** once work is verified. The impact model
+reports the honest contractor's extra wait as a cost, and the sensitivity table shows how inspection frequency trades
+that wait against inspection cost.
+
+## What FieldProof does
+
+| Capability | How it works |
+|---|---|
+| **Three records, never merged** | Reported, observed and verified progress stay separate on every screen, report and AI answer. Disbursement % is never treated as physical %. |
+| **Payment release gate** | For each milestone: *release*, *partial* or *hold*, with the blockers listed and each one linked to its record. Only human-verified work supports a release. A payment above the evidence-backed amount is refused (`409 payment_gate`) unless someone gives a written override reason, which is audited. |
+| **Inspections expire** | Sites change. Confidence in an inspection halves every 30 days. After 60 days it no longer supports releasing unverified claims: the gate holds and rule R9 asks for a fresh inspection. |
+| **Community as a sensor** | A printable **QR site sign** opens a public page showing what was paid and what was built. Anyone nearby can report what they see, anonymously by default, with an optional photo and location. A report becomes evidence only when an *independent* reviewer accepts it. The contractor cannot dismiss reports about its own work, and a dismissal needs a reason. |
+| **Contractor track records** | Every inspection adds to a value-weighted record of how much of each firm's claimed work was confirmed. It appears on `/contractors`, on each project, and when a contractor is chosen for a new project. |
+| **Nine explainable rules + AI signals** | GPS far from the site, reused photos (perceptual hash, across projects), claims ahead of inspections, payments ahead of evidence, unlinked payments, missing evidence, handover without a certificate, no utilisation check, stale inspection. Each finding states its basis. AI findings are labelled signals, capped at medium severity. |
+| **Investigation assistant** | Answers are typed as verified fact, reported claim, missing information or recommendation, and every statement cites the record IDs it relies on. Uncited "facts" are downgraded. |
+| **Voice notes in local languages** | A field officer speaks Hausa, Yoruba, Igbo, Pidgin or English. Whisper transcribes it and an LLM drafts a structured inspection for a person to confirm. |
+| **Tamper-evident** | Files are content-addressed (SHA-256). The audit trail is hash-chained. Every PDF report carries a QR code, and anyone can check it on `/verify` (the file is hashed in the browser and never uploaded). |
+| **Built for the field** | Works offline: submissions queue on the phone and are safe to retry. The layout works on mobile. Each site has a satellite view. |
+| **Trend and forecast** | Reported, observed, verified and paid lines over time against the planned curve. Completion is forecast from the independently observed rate, never from claims. |
+
+| | |
+|---|---|
+| ![Assurance position](docs/screenshots/03-assurance-position.png) | ![Release gate](docs/screenshots/04-release-gate.png) |
+| ![Community reports](docs/screenshots/07-community-reports.png) | ![Contractor records](docs/screenshots/08-contractor-records.png) |
+
+<p>
+<img src="docs/screenshots/10-mobile-public-page.png" width="220" alt="Public site page on a phone">
+<img src="docs/screenshots/11-mobile-report-form.png" width="220" alt="Report form on a phone">
+<img src="docs/screenshots/12-mobile-field-capture.png" width="220" alt="Field capture on a phone">
+</p>
+
+## Impact (simulated model)
+
+[backend/app/simulate.py](backend/app/simulate.py) replays the **same** portfolio twice: 40 projects over 18 months, in 10
+random worlds. One run pays on the contractor's certificate; the other pays only for independently verified work,
+inspecting every 2 months. Contractors, stalls and abandonments are identical in both runs, so the only difference is the payment rule.
+The live numbers are at `GET /api/public/impact` and on the landing page.
+
+| Mean of 10 worlds | Pay on certificate | FieldProof gate | Change (range) |
+|---|---|---|---|
+| Money paid ahead of physical work, on average | ₦339.7m | ₦16.9m | −95% (−98% to −93%) |
+| Paid for work never done on abandoned projects | ₦214.2m | ₦18.7m | −92% (−97% to −87%) |
+| Months from a site being abandoned to someone noticing | 7.2 | 1.6 | −76% (−86% to −40%) |
+| **Cost:** extra wait for an honest contractor's payment | — | +1.2 months | |
+| **Cost:** independent inspections | — | ₦50.2m | |
+
+- **Return:** 3.9× the inspection cost is not paid out for work that was never done (range 0× to 9.7× across worlds).
+- **Where it does not pay:** if no contractor over-reports, inspections return **0×**. The gain grows with the share of over-reporters: 5% gives 1.3×, 12% gives 3.9×, 30% gives 6.6×. So FieldProof belongs where over-reporting is a real risk, and the research above shows that it is in Nigerian public works.
+- **Cadence:** monthly inspection cuts the honest wait to 0.85 months but nearly doubles the cost (₦97.6m). Six-monthly inspection is cheap but takes 4.2 months to notice an abandoned site.
+- **Assumptions:** 12% of contractors heavily over-report (30–50 points) and stall often; 25% run 10–20 points ahead; inspections have ±5-point error and cost ₦180k each. These are illustrative assumptions, not measurements, and a pilot must calibrate them.
+
+![Impact model](docs/screenshots/09-impact-model.png)
+
+## Try it: the 3-minute story
+
+Open the live app and click **Take the 3-minute guided tour**. It switches roles for you. Or follow these steps:
+
+1. **Portfolio (Amaka, funder).** The healthcare centre reports 80% complete. Inspectors observed 35%, 20% is verified, and 74% of the contract has been paid. ₦41.5m has been paid ahead of verified work.
+2. **Project → Overview.** The assurance position, the release gate (4 milestones on hold, each with its blockers), the timeline showing 73.7% paid before the first inspection, and the forecast 447 days late. Inspection confidence is shown decaying. The contractor's track record shows 62% of claimed work confirmed.
+3. **Discrepancies.** 13 findings, including a roofing photo reused from another project and contractor GPS 3.9 km from the site.
+4. **Investigate.** Ask *"Explain which records contradict one another"*. Every statement cites its records.
+5. **Community.** A resident reported "no roof, no builders for three weeks" from the QR page, and an independent verifier accepted it as evidence. Two more reports are waiting for review. Download the **QR site sign**.
+6. **Public page.** Open `/p/FP-2026-0002` on a phone and send a report as a resident would.
+7. **Contractor records.** Gombe Civil Works shows 100% of claimed work confirmed, Tri-Star 81% and Sahel BuildWorks 62%.
+8. **Report.** Download the assurance PDF, then drop it on `/verify` to check that it is genuine.
+
+Anyone can **Reset demo data** from the sidebar, so feel free to try things.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Field
+    FO[Field officer<br/>offline outbox, voice notes]
+    C[Contractor<br/>progress reports]
+    P[Public via QR sign<br/>community reports]
+  end
+  subgraph API[FastAPI on Render]
+    EV[Evidence store<br/>SHA-256, EXIF, dHash]
+    R[Rule engine R1-R9<br/>+ AI signals]
+    G[Release gate<br/>+ forecast]
+    A[(Hash-chained<br/>audit trail)]
+    AI[Groq / Claude<br/>cited answers, vision, Whisper]
+  end
+  W[Next.js on Vercel<br/>funder, verifier, monitor]
+  FO --> EV
+  C --> EV
+  P -->|reviewed before use| EV
+  EV --> R --> G
+  R --> A
+  G --> W
+  AI -.signals only.-> R
+  W -->|human decisions| A
+```
+
+## Run it locally
 
 Requirements: Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
 
 ```bash
-# 1. Backend (FastAPI, port 8000)
+# Backend (FastAPI, port 8000)
 cd backend
 uv venv .venv --python 3.12
 uv pip install --python .venv -r requirements.txt
-.venv/Scripts/python seed.py          # macOS/Linux: .venv/bin/python seed.py — wipes local data and seeds the PRD §12 scenario
+.venv/Scripts/python seed.py            # macOS/Linux: .venv/bin/python; wipes local data and seeds the demo
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 
-# 2. Frontend (Next.js, port 3000)
+# Frontend (Next.js, port 3000)
 cd frontend
 npm install
-npm run dev                           # or: npm run build && npm start
+npm run dev                             # NEXT_PUBLIC_API_URL defaults to http://localhost:8000
 ```
 
-Open http://localhost:3000. The sign-in page has one-click demo accounts (password `fieldproof-demo`):
+Demo accounts (password `fieldproof-demo`):
 
 | Account | Role |
 |---|---|
-| amaka@northbridge.demo | Portfolio Manager (funder) |
-| ibrahim@sahelbuild.demo | Project Manager (contractor) |
-| grace@sentinel.demo | Field Officer (independent monitor) |
-| daniel@clearview.demo | Independent Verifier (assurance firm) |
-| admin@northbridge.demo | Organisation Admin (funder) |
+| amaka@northbridge.demo | Portfolio Manager, funder |
+| ibrahim@sahelbuild.demo | Project Manager, contractor |
+| grace@sentinel.demo | Field Officer, independent monitor |
+| daniel@clearview.demo | Independent Verifier, assurance firm |
+| admin@northbridge.demo | Organisation Admin, funder |
+| admin@gombecivil.demo, admin@tristar.demo | Contractor admins (borehole, feeder road) |
 
-### AI (optional): Groq or Claude
+**AI (optional).** Put `GROQ_API_KEY=` in `backend/.env`. The defaults are `openai/gpt-oss-120b` for text, `qwen/qwen3.8-27b` for photos and
+`whisper-large-v3` for voice. To use Claude instead, set `FIELDPROOF_AI_PROVIDER=claude` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
+Without credentials the app runs in **rules mode**, and every answer still cites its records.
 
-The investigation assistant, photo-vs-milestone comparison and document extraction use **Groq** by default (`openai/gpt-oss-120b` for text and `qwen/qwen3.8-27b` for photos; change them with `GROQ_MODEL` and `GROQ_VISION_MODEL`). Put the key in `backend/.env`:
+**Settings.** `FIELDPROOF_DEMO_RESET=on` lets `.demo` accounts restore the seed. `FIELDPROOF_PUBLIC_URL` sets the base URL for
+QR codes. Rule thresholds, including the inspection half-life and stale limit, can be edited under Organisation → Discrepancy rules.
 
-```bash
-GROQ_API_KEY=gsk_...
-```
-
-Claude also works: set `FIELDPROOF_AI_PROVIDER=claude` and provide Anthropic credentials (`ant auth login`, or set `ANTHROPIC_API_KEY`). The model defaults to `claude-opus-5-5`; set `FIELDPROOF_MODEL` to change it. On Groq's free tier the assistant sends a compact view of the records so a request stays under the tokens-per-minute limit.
-
-If no credentials are found, the app runs in **rules mode**. The assistant then builds its answer from the rule engine and the project records, and it still cites every record. Set `FIELDPROOF_AI=off` to force rules mode.
-
-### Tests
+## Tests
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest -q
+cd backend && .venv/Scripts/python -m pytest -q      # 18 tests
 ```
 
-The tests run against the seeded scenario and cover the PRD §19 acceptance criteria:
+They cover the PRD §19 acceptance criteria:
 
-- Reported, observed and verified progress are kept separate.
-- Every seeded discrepancy is detected.
-- Every piece of evidence is attributed and linked to a milestone.
-- A contractor can't verify its own work or submit an inspection.
-- Repeated offline submissions are not duplicated.
-- Resolving a discrepancy needs notes, and the audit chain stays intact.
-- Assistant statements cite their records.
-- The PDF and CSV exports work.
-- Organisations can only see their own projects.
+- separated progress figures
+- all seeded discrepancies detected
+- attribution
+- separation of duties
+- idempotent offline sync
+- audited resolution
+- cited AI answers
+- PDF/CSV exports
+- tenant isolation
 
-## Beyond the PRD: what makes it stand out
+They also cover the features added beyond the PRD:
 
-- **Payment release gate.** For each milestone, FieldProof recommends release, partial release or hold. Only human-verified work supports a release; field observation alone is "pending verification" and contractor claims alone support nothing. Open high or critical discrepancies and missing required evidence block a release. A manual payment above the evidence-backed amount is refused (`409 payment_gate`) unless an override reason is given, and that override goes into the audit trail. The dashboard shows ₦ paid ahead of verified work across the whole portfolio.
-- **Trend and forecast.** Reported, observed, verified and paid lines over time, plus the planned curve from milestone due dates. Completion is forecast from the independently observed rate only, never from claims. In the demo: 73.7% of the contract was paid before the first independent inspection, and the forecast is 447 days late.
-- **Voice field notes in Hausa, Yoruba, Igbo, Pidgin or English.** Whisper (`whisper-large-v3` on Groq) transcribes the note and the LLM turns it into a structured inspection draft: milestone, observed %, evidence items, issues. Nothing is saved until the field officer confirms it. The recording is attached as evidence and its SHA-256 is audited. A Pidgin sample is included (`frontend/public/samples`).
-- **Reports anyone can check.** Every PDF carries a QR code and a report ID. Its SHA-256 and the audit-chain head at the time of issue are registered. On the public `/verify` page, anyone can drop the PDF in: the browser hashes it locally and FieldProof confirms whether it is genuine and unaltered, still anchored in an intact audit chain, and whether newer reports exist.
-- **Story-led landing page and a guided judge tour.** Live headline figures come from the simulated project, with one-click entry as any role. A floating 9-step tour switches roles automatically and highlights each key moment.
-- **Satellite view.** Every site map can switch between street and satellite imagery.
+- the release gate and its audited override
+- report verification
+- the timeline forecast
+- inspection decay, and the R9 hold and auto-clear
+- the public page, which exposes no personal data
+- community report consent, separation of duties and acceptance into evidence
+- the site sign
+- contractor track records
+- the impact model and the reset guard
 
-## The 3-minute demo (PRD §12)
+## API (main endpoints)
 
-Open the site and click **Take the 3-minute guided tour**. It walks through the steps below and switches roles for you.
-
-1. **Portfolio**: the healthcare centre shows 80% reported against 35% observed and 20% verified, with 74% of the contract already paid.
-2. **Project → Overview**: the assurance position states why the 80% claim isn't independently supported. The milestone ledger shows each claim next to the evidence and the payment.
-3. **Discrepancies**: 13 rule-detected findings, including:
-   - a critical gap between reported and observed progress
-   - a roofing photo reused from another project (perceptual hash)
-   - contractor GPS 3.9 km from the site
-   - a payment that isn't linked to any milestone
-   - payments made ahead of the evidence
-   - required evidence that is missing
-
-   Open one, assign Zainab or Daniel (Clearview) as independent reviewer, and add notes.
-4. **Investigate**: ask *"Explain which records contradict one another."* Each statement is labelled as a verified fact, a reported claim, missing information or a recommendation, and its record IDs open the source record.
-5. As **Daniel**, open the **Verification queue**, review the structural inspection and record a decision. The verified % updates.
-6. Click **Assurance report (PDF)**. It covers the 12 sections required by FR-10, with evidence references, SHA-256 file hashes and the audit trail with a chain-integrity check.
-
-## What's built (against the PRD)
-
-| PRD | Implementation |
+| Endpoint | Purpose |
 |---|---|
-| FR-01 orgs & roles | Organisation registration, member invitations, 6 roles. Access is limited to orgs attached to a project. Separation of duties: delivery orgs can't verify their own work or file "independent" inspections. Admin activity log. |
-| FR-02 project identity | `PRJ-` ID plus a human reference `FP-YYYY-NNNN`. A project with the same name, location and contract reference is rejected. Funder, implementer, contractor, monitor and assurance parties are recorded. |
-| FR-03 milestones | Scope weight, scheduled payment, completion criteria, required evidence. Reported % changes only through an attributable progress report. |
-| FR-04 finance | Manual entry, CSV/Excel import (the file is kept as the source document), AI extraction from documents with page and quote, confirmed by a person. Reconciliation follows the payment schedule (disbursement % is never treated as physical %). |
-| FR-05 evidence | Photos and files, GPS (device or EXIF), timestamps, milestone link, required-evidence tagging. Provenance is kept in separate layers: user-entered, server-recorded, extracted metadata, AI-generated, human decision. Originals are content-addressed and never overwritten. |
-| FR-06 verification | Queue, the six FR-06 checks, all six statuses, notes required for negative decisions. Only people can issue decisions. |
-| FR-07 AI | Investigation assistant with typed, cited statements (uncited "facts" are downgraded). Background photo-vs-milestone comparison, labelled as unverified. Document extraction. Duplicate-image and location checks. |
-| FR-08 discrepancies | 8 rules (R1–R8) plus AI signals. All 8 categories and 4 severities. Severity comes from documented rules with a stated basis, and reviewers can adjust it. Findings refresh themselves until a person takes them on. |
-| FR-09 handover & use | Handover with certificate and verification, utilisation checks, beneficiary feedback (consent required). Handover without a certificate and handover with no follow-up check are both flagged. |
-| FR-10 reports | PDF with the 12 sections and the audit appendix. CSV exports of milestones, finance, evidence, discrepancies and decisions. |
-| NFR-01/02 | Hash-chained, append-only audit trail with integrity check. Idempotent submissions (`client_submission_id`). Original timestamps kept. |
-| NFR-03 offline | Field capture saves to an IndexedDB outbox and syncs when back online; the server de-duplicates. |
-| §10 risk logic | Completeness, consistency and verification confidence are reported separately. No fraud score. All thresholds can be changed under Organisation → Discrepancy rules. |
+| `GET /api/projects/{id}` | Project with state: progress, finance, measures (incl. inspection freshness), milestones, release gate |
+| `POST /api/projects/{id}/evidence` | Submit evidence (multipart; idempotent via `client_submission_id`) |
+| `POST /api/evidence/{id}/decisions` | Human verification decision (separation of duties enforced) |
+| `POST /api/projects/{id}/financial-records` | Record a payment; `409 payment_gate` above the evidence-backed cap unless `override_reason` |
+| `POST /api/projects/{id}/assistant` | Investigation assistant, typed and cited statements |
+| `GET /api/projects/{id}/report.pdf` · `POST /api/public/reports/check` | Verifiable report, public hash check |
+| `GET /api/public/projects/{ref}` · `POST /api/public/projects/{ref}/reports` | Public site page, community report (rate-limited) |
+| `POST /api/community-reports/{id}/triage` | Accept as evidence or dismiss (independent organisations only) |
+| `GET /api/projects/{id}/site-sign.pdf` | Printable A4 sign with QR code |
+| `GET /api/contractors` | Contractor track records over visible projects |
+| `GET /api/public/impact` | Simulated impact model, sensitivity |
+| `POST /api/demo/reset` | Restore the demo (only with `FIELDPROOF_DEMO_RESET=on`, `.demo` accounts) |
 
-### MVP simplifications
+Full interactive docs are at `/docs`.
 
-These are deliberate shortcuts for the hackathon:
+## Safety and limits
 
-- **Database**: SQLite by default. Set `DATABASE_URL` for PostgreSQL. PostGIS isn't needed yet, because distance is computed with haversine.
-- **Auth**: built-in PBKDF2 passwords and HMAC tokens instead of Supabase Auth. Invited users get a temporary password rather than an email invite.
-- **Background work**: FastAPI background tasks instead of Celery.
-- **AI photo checks**: these need a Groq or Claude key. Duplicate detection does not need them.
+- **No fraud score.** FieldProof records inconsistencies for people to investigate. Every finding says it is not a finding of misconduct, and severity comes from documented rules, never from AI confidence.
+- **People decide.** Only human decisions count as verified. AI output is labelled and cited. Contractors and implementers cannot verify their own work, file "independent" inspections, or triage complaints about themselves.
+- **Community reports** are anonymous by default. Names and contacts are kept only with explicit consent and never shown publicly. IP addresses are stored only as a keyed hash, for rate limiting. Public pages are opt-in for each project and show no evidence files or discrepancy details.
+- **Known limits:**
+  - The impact model's parameters are assumptions.
+  - Inspector error is modelled as random, not collusive.
+  - SQLite and the free Render plan reset data on restart.
+  - Auth is built-in (PBKDF2 and HMAC tokens), not an identity provider.
+  - The audit chain is not yet anchored to an external timestamp service.
+
+## Roadmap
+
+1. **Pilot with one funder and one state:** calibrate the model on real inspection reports and payment vouchers, and measure override rates.
+2. **WhatsApp / USSD channel** for community reports, for places where smartphones are rare.
+3. **External anchoring** of the audit-chain head (public timestamping), so reports stay verifiable even if FieldProof is offline.
+4. **Integrations:** read payments from IFMIS/GIFMIS exports, and publish to Open Contracting (OCDS) data.
+5. **Satellite change detection** between inspections, to rank which sites to visit next.
 
 ## Deployment
 
-- **API on Render** uses [render.yaml](render.yaml), a Blueprint on the free plan. The start command loads the demo scenario only when the database is empty.
-- **Keep-alive:** free Render services sleep after about 15 idle minutes. Two things stop that:
-  1. The API pings its own `/api/health` every 10 minutes. That endpoint also queries the database. The address comes from `RENDER_EXTERNAL_URL`. Turn it off with `FIELDPROOF_KEEPALIVE=off`, or change the interval with `FIELDPROOF_KEEPALIVE_SECONDS`.
-  2. [.github/workflows/keepalive.yml](.github/workflows/keepalive.yml) pings the same address from GitHub Actions every 10 minutes. This wakes the API if Render restarted it. Set the repository variable `FIELDPROOF_API_URL` if the Render URL is different.
+- **API on Render** from [render.yaml](render.yaml) (free plan). The start command seeds the demo only when the database is empty, and `FIELDPROOF_DEMO_RESET=on` is set.
+- **Keep-alive:** the API pings its own `/api/health` every 10 minutes, and [.github/workflows/keepalive.yml](.github/workflows/keepalive.yml) pings it from GitHub Actions as a backup.
+- **Frontend on Vercel:** root `frontend`, with `NEXT_PUBLIC_API_URL` set to the Render URL.
+- **Screenshots:** `uv run --with playwright python scripts/screenshots.py` against a running app.
+- **Pitch deck:** `uv run --with playwright python scripts/render_deck.py` renders `docs/deck/deck.html` to the PDF (run the screenshots first).
+- **Demo video:** `uv run --with playwright --with edge-tts python scripts/make_demo_video.py [web_url]` records the walkthrough, adds a synthetic voiceover and writes the MP4 with subtitles (`docs/FieldProof_demo.srt`). Needs ffmpeg.
 
-  One service running all month fits inside the free plan's 750 instance-hours. The free filesystem is still ephemeral, so data resets on every deploy or restart.
-- **Frontend on Vercel:** set the root directory to `frontend` and set `NEXT_PUBLIC_API_URL` to the Render URL.
+## Team
+
+_Add team members here._
 
 ## Layout
 
 ```
 backend/   FastAPI app (app/), seed.py, tests/
 frontend/  Next.js 16 app router UI (src/app, src/components, src/lib)
-prd.md     Product requirements
+scripts/   screenshots, deck and demo-video tooling
+docs/      deck, video, screenshots
+prd.md     product requirements
 ```

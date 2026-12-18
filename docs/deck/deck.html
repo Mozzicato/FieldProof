@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FieldProof: pitch deck</title>
+<style>
+  :root { --ink:#14202b; --ink2:#3c4a56; --mute:#6f7a83; --paper:#f5f2eb; --sheet:#fffdf8; --rule:#ddd6c8;
+          --claim:#c2620a; --obs:#2c5d84; --ver:#2f6b4f; --crit:#8f1d1d; }
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #888; }
+  .s { width: 1280px; height: 720px; position: relative; overflow: hidden; background: var(--paper); padding: 64px 76px;
+       page-break-after: always; break-after: page; margin: 0 auto 24px; }
+  .dark { background: var(--ink); color: var(--paper); }
+  .serif, h1, h2 { font-family: Georgia, "Source Serif 4", serif; letter-spacing: -0.01em; }
+  h1 { font-size: 76px; line-height: 1.02; font-weight: 700; }
+  h2 { font-size: 44px; line-height: 1.1; font-weight: 700; margin-bottom: 22px; }
+  .k { font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: var(--claim); font-weight: 700; margin-bottom: 14px; }
+  p, li { font-size: 21px; line-height: 1.45; color: var(--ink2); }
+  .dark p, .dark li { color: rgba(245,242,235,.78); }
+  .foot { position: absolute; left: 76px; right: 76px; bottom: 28px; display: flex; justify-content: space-between;
+          font-size: 12.5px; color: var(--mute); }
+  .dark .foot { color: rgba(245,242,235,.45); }
+  .sim { color: var(--claim); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: center; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; margin-top: 30px; }
+  .stat b { display: block; font-family: Georgia, serif; font-size: 54px; color: var(--claim); line-height: 1; }
+  .stat span { display: block; font-size: 16.5px; line-height: 1.4; color: var(--ink2); margin-top: 10px; }
+  .stat i { display: block; font-style: normal; font-size: 12.5px; color: var(--mute); margin-top: 6px; }
+  img.shot { width: 100%; border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 12px 30px rgba(20,32,43,.14); }
+  .bars div { display: flex; align-items: center; gap: 14px; margin: 12px 0; font-size: 18px; }
+  .bars em { font-style: normal; width: 230px; color: rgba(245,242,235,.7); }
+  .bar { flex: 1; height: 16px; background: rgba(245,242,235,.12); border-radius: 2px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; }
+  .bars strong { width: 60px; text-align: right; font-size: 22px; }
+  .hatch { background: repeating-linear-gradient(-45deg, var(--claim) 0 3px, transparent 3px 8px); }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 8px; }
+  .card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 22px 24px; }
+  .card h3 { font-family: Georgia, serif; font-size: 23px; margin-bottom: 8px; }
+  .card p { font-size: 16.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 18px; }
+  th { text-align: left; font-size: 13px; color: var(--mute); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+  td { padding: 11px 12px; border-bottom: 1px solid #ebe5d8; }
+  td.fp { color: var(--ver); font-weight: 700; } td.ch { font-weight: 700; }
+  tr.cost td { background: #f6e3cf88; }
+  .tag { display: inline-block; background: var(--claim); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .08em; padding: 2px 6px; border-radius: 2px; margin-right: 8px; vertical-align: 2px; }
+  ul { padding-left: 24px; } li { margin: 8px 0; }
+  .phones { display: flex; gap: 22px; justify-content: center; }
+  .phones img { height: 520px; border-radius: 22px; border: 6px solid var(--ink); box-shadow: 0 14px 30px rgba(20,32,43,.25); }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="s dark">
+  <div class="k" style="margin-top:40px">FieldProof · delivery assurance for public and donor-funded projects</div>
+  <h1>₦70m paid.<br><span style="color:#7cc0f0">35%</span> built.</h1>
+  <p style="margin-top:30px;max-width:760px;font-size:24px">Progress reports are written by the people who get paid for progress.
+    FieldProof keeps what was <b style="color:#fff">reported</b>, what was <b style="color:#fff">observed</b> and what was <b style="color:#fff">verified</b>
+    apart, and holds payment until the evidence supports it.</p>
+  <p style="margin-top:34px;font-size:18px">Live: fieldproof-zeta.vercel.app · one click, no sign-up</p>
+  <div class="foot"><span>Prove what was promised. Verify what was delivered.</span><span class="sim">Demo figures are simulated</span></div>
+</section>
+
+<!-- 2 -->
+<section class="s">
+  <div class="k">The problem, in Nigeria's own numbers</div>
+  <h2>We pay for certificates, not for buildings</h2>
+  <div class="stats">
+    <div class="stat"><b>11,886</b><span>federal projects found abandoned, needing ~₦7.78trn to finish</span><i>Presidential Projects Assessment Committee, 2011</i></div>
+    <div class="stat"><b>~52%</b><span>of 2024 federal capital projects showed evidence of delivery. 92 worth ₦15.07bn were "delivered" only on paper</span><i>BudgIT Tracka</i></div>
+    <div class="stat"><b>643</b><span>of 3,265 tracked constituency projects had not started; 774 had no stated location</span><i>Tracka, 2020–21</i></div>
+    <div class="stat"><b>~20%</b><span>of 30,000+ primary health centres are fully functional; 29% of "revitalised" PHCs met the benchmark</span><i>SOFPON 2026 · BudgIT PHC audit</i></div>
+  </div>
+  <p style="margin-top:44px;max-width:1040px">Payment follows the progress certificate, which is written by those paid for progress. Tracking campaigns like ICPC's CEPTI
+    find the gaps <b>months after the money has gone</b>, and find officials colluding with contractors.</p>
+  <div class="foot"><span>FieldProof</span><span>Sources in README · research brief</span></div>
+</section>
+
+<!-- 3 -->
+<section class="s dark">
+  <div class="k">The idea</div>
+  <h2 style="color:#fff">Three records, never merged. Payment follows evidence.</h2>
+  <div class="grid2" style="margin-top:20px">
+    <div class="bars">
+      <div><em>Reported by contractor</em><span class="bar"><i class="hatch" style="width:80%"></i></span><strong style="color:var(--claim)">80%</strong></div>
+      <div><em>Observed by field monitor</em><span class="bar"><i style="width:35%;background:#5aa8e0"></i></span><strong style="color:#7cc0f0">35%</strong></div>
+      <div><em>Verified by a person</em><span class="bar"><i style="width:20%;background:#3fbf88"></i></span><strong style="color:#6fd6a6">20%</strong></div>
+      <div><em>Contract value paid</em><span class="bar"><i style="width:74%;background:rgba(245,242,235,.85)"></i></span><strong>74%</strong></div>
+    </div>
+    <ul>
+      <li><b style="color:#fff">Capture:</b> photos, GPS, voice notes in Hausa, Yoruba, Pidgin. Works offline.</li>
+      <li><b style="color:#fff">Detect:</b> nine explainable rules plus AI signals; no fraud score.</li>
+      <li><b style="color:#fff">Verify:</b> only independent people verify; a contractor never verifies itself.</li>
+      <li><b style="color:#fff">Gate:</b> release, partial or hold per milestone. Overrides need a written, audited reason.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Demo: rural primary healthcare centre, Tudun Alheri</span><span class="sim">Simulated</span></div>
+</section>
+
+<!-- 4 -->
+<section class="s">
+  <div class="k">The payment release gate</div>
+  <h2>₦41.5m paid ahead of verified work, caught before the next tranche</h2>
+  <img class="shot" src="../screenshots/panel-release-gate.png" style="max-height:470px;width:auto;max-width:100%;display:block;margin:0 auto">
+  <div class="foot"><span>Every blocker links to the record behind it</span><span class="sim">Simulated</span></div>
+</section>
+
+<!-- 5 -->
+<section class="s">
+  <div class="k">Seeing it</div>
+  <h2 style="margin-bottom:14px">73.7% paid before anyone independent looked. Forecast: 447 days late.</h2>
+  <img class="shot" src="../screenshots/panel-timeline.png" style="max-height:395px;width:auto;max-width:100%;display:block;margin:0 auto">
+  <p style="margin-top:14px;font-size:17px">The forecast uses only the <b>independently observed</b> rate, never claims. Inspections expire: confidence halves every 30 days; after 60 the gate asks for a fresh visit.</p>
+  <div class="foot"><span>FieldProof</span><span class="sim">Simulated</span></div>
+</section>
+
+<!-- 6 -->
+<section class="s">
+  <div class="grid2" style="grid-template-columns:1fr 1.15fr">
+    <div>
+      <div class="k">New: the community as a sensor</div>
+      <h2>A QR sign at every site</h2>
+      <p>Scan it and see what was paid and what was built. Anyone nearby can report what they see, anonymously, with a photo and location.</p>
+      <ul style="margin-top:14px">
+        <li>Reports become evidence only when an <b>independent</b> reviewer accepts them.</li>
+        <li>The contractor cannot dismiss complaints about itself.</li>
+        <li>No personal data on public pages; contact kept only with consent.</li>
+      </ul>
+    </div>
+    <div class="phones">
+      <img src="../screenshots/10-mobile-public-page.png">
+      <img src="../screenshots/11-mobile-report-form.png">
+    </div>
+  </div>
+  <div class="foot"><span>fieldproof-zeta.vercel.app/p/FP-2026-0002</span><span class="sim">Simulated</span></div>
+</section>
+
+<!-- 7 -->
+<section class="s">
+  <div class="k">New: contractor track records</div>
+  <h2>The record follows the firm to its next contract</h2>
+  <div class="grid2" style="grid-template-columns:1.3fr 1fr">
+    <img class="shot" src="../screenshots/panel-contractors.png" style="height:470px;object-fit:cover;object-position:top">
+    <div>
+      <p>Every inspection adds to a value-weighted record: how much of each contractor's claimed work was independently confirmed.</p>
+      <p style="margin-top:16px"><b style="color:var(--ver)">Gombe Civil Works 100%</b> · <b style="color:#9a6a06">Tri-Star 81%</b> · <b style="color:#b4441a">Sahel BuildWorks 62%</b></p>
+      <p style="margin-top:16px">Shown when a funder picks a contractor for a new project. It's a track record, not an accusation.</p>
+    </div>
+  </div>
+  <div class="foot"><span>FieldProof</span><span class="sim">Simulated</span></div>
+</section>
+
+<!-- 8 -->
+<section class="s">
+  <div class="k">Impact · simulated model, costs included</div>
+  <h2>Same 40 projects, paid two ways</h2>
+  <table>
+    <tr><th>Mean of 10 random worlds, 18 months</th><th>Pay on certificate</th><th>FieldProof gate</th><th>Change</th></tr>
+    <tr><td>Money paid ahead of physical work, on average</td><td>₦339.7m</td><td class="fp">₦16.9m</td><td class="ch">−95%</td></tr>
+    <tr><td>Paid for work never done on abandoned projects</td><td>₦214.2m</td><td class="fp">₦18.7m</td><td class="ch">−92%</td></tr>
+    <tr><td>Months from abandonment to someone noticing</td><td>7.2</td><td class="fp">1.6</td><td class="ch">−76%</td></tr>
+    <tr class="cost"><td><span class="tag">COST</span>Extra wait for an honest contractor</td><td>—</td><td><b>+1.2 months</b></td><td></td></tr>
+    <tr class="cost"><td><span class="tag">COST</span>Independent inspections</td><td>—</td><td><b>₦50.2m</b></td><td></td></tr>
+  </table>
+  <p style="margin-top:20px;font-size:18px"><b>3.9×</b> the inspection cost is not paid out for work never done. With <b>no</b> over-reporting contractors it returns 0×, so we say where it pays.
+    Late payment causes abandonment too, so the gate also says <i>release now</i> once work is verified.</p>
+  <div class="foot"><span>Model: backend/app/simulate.py · assumptions are illustrative, to calibrate in a pilot</span><span class="sim">Simulated</span></div>
+</section>
+
+<!-- 9 -->
+<section class="s">
+  <div class="k">Why people can trust it</div>
+  <h2>Built so nobody has to take our word for it</h2>
+  <div class="cards">
+    <div class="card"><h3>People decide</h3><p>Only human decisions count as verified. AI findings are labelled signals, capped at medium severity.</p></div>
+    <div class="card"><h3>Every claim cited</h3><p>The investigation assistant types each statement and cites the record IDs behind it. Uncited "facts" are downgraded.</p></div>
+    <div class="card"><h3>Tamper-evident</h3><p>Files are SHA-256 addressed; the audit trail is hash-chained. Anyone can check a PDF report by its QR code.</p></div>
+    <div class="card"><h3>Separation of duties</h3><p>Contractors can't verify their own work, file "independent" inspections or dismiss complaints about themselves.</p></div>
+    <div class="card"><h3>Built for the field</h3><p>Offline capture with safe retries, voice notes in local languages, a phone-first public page.</p></div>
+    <div class="card"><h3>No fraud score</h3><p>Inconsistencies to investigate, with stated rule basis. Never an accusation.</p></div>
+  </div>
+  <div class="foot"><span>18 automated tests cover the PRD acceptance criteria and every new feature</span><span>FieldProof</span></div>
+</section>
+
+<!-- 10 -->
+<section class="s dark">
+  <div class="k">Next</div>
+  <h2 style="color:#fff">From demo to pilot</h2>
+  <div class="grid2" style="align-items:start">
+    <ul>
+      <li><b style="color:#fff">Pilot</b> with one funder in one state: calibrate the model on real inspection reports and payment vouchers; measure override rates.</li>
+      <li><b style="color:#fff">WhatsApp / USSD</b> community reporting where smartphones are rare.</li>
+      <li><b style="color:#fff">External anchoring</b> of the audit-chain head (public timestamping).</li>
+      <li><b style="color:#fff">Integrations:</b> IFMIS/GIFMIS payment exports, Open Contracting (OCDS).</li>
+      <li><b style="color:#fff">Satellite change detection</b> to rank which sites to visit next.</li>
+    </ul>
+    <div>
+      <p style="font-size:26px;color:#fff" class="serif">Who uses it</p>
+      <p>Funders and development banks, state project-monitoring units, independent monitors and assurance firms, and the communities each project serves.</p>
+      <p style="font-size:26px;color:#fff;margin-top:26px" class="serif">Try it now</p>
+      <p>fieldproof-zeta.vercel.app: take the 3-minute guided tour, or scan the site page as a resident.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Prove what was promised. Verify what was delivered.</span><span class="sim">Demo data is simulated</span></div>
+</section>
+
+</body>
+</html>
