@@ -347,6 +347,108 @@ for k in (0, 1):
         "decision": "verified", "checks": checks, "verified_pct": 100,
         "notes": "Photographs, GPS and inspection notes are consistent with the milestone."}))
 
+# ---------------------------------------------------------------- two more contractors, for track records
+
+print("Creating track-record projects for two more contractors ...")
+gombe, h_gombe = register("Gombe Civil Works Ltd", "contractor", "Gombe Civil Admin", "admin@gombecivil.demo")
+tristar, h_tristar = register("Tri-Star Construction Ltd", "contractor", "Tri-Star Admin", "admin@tristar.demo")
+H_DAN = login("daniel@clearview.demo")
+
+
+def mini_project(body, contractor, h_con, milestones, claims, observed, verified, payments, insp_date, site):
+    pr = ok(c.post("/api/projects", headers=H_PM, json={
+        "funder_org_id": funder, "implementer_org_id": impl, "contractor_org_id": contractor, "monitor_org_id": mon,
+        "assurance_org_id": assur, "lat": site[0], "lng": site[1], "is_simulated": True, **body}))
+    ids = [ok(c.post(f"/api/projects/{pr['id']}/milestones", headers=H_PM, json={
+        "name": n, "weight_pct": w, "payment_amount": pay, "required_evidence": req, "due_date": due,
+        "completion_criteria": f"{n} complete to specification."}))["id"] for n, w, pay, req, due in milestones]
+    for i, pct in enumerate(claims):
+        if pct:
+            lat, lng = near(site, 30)
+            evidence(h_con, pr["id"], {"kind": "contractor_report", "milestone_id": ids[i], "claimed_pct": pct,
+                                       "description": f"{milestones[i][0]}: {pct}% complete.", "satisfies": milestones[i][3],
+                                       "lat": lat, "lng": lng, "captured_at": f"{insp_date}T08:00:00"})
+    for i, pct in enumerate(observed):
+        if pct is None:
+            continue
+        lat, lng = near(site, 20)
+        e = evidence(H_FO, pr["id"], {"kind": "field_inspection", "milestone_id": ids[i], "observed_pct": pct,
+                                      "description": f"Independent inspection of {milestones[i][0].lower()}: {pct}% observed.",
+                                      "lat": lat, "lng": lng, "captured_at": f"{insp_date}T10:00:00"})
+        if verified[i] is not None:
+            ok(c.post(f"/api/evidence/{e['id']}/decisions", headers=H_DAN, json={
+                "decision": "verified", "checks": checks, "verified_pct": verified[i],
+                "notes": "Inspection notes and coordinates are consistent with the milestone."}))
+    for i, amount, when, ref, *why in payments:
+        ok(c.post(f"/api/projects/{pr['id']}/financial-records", headers=H_PM, json={
+            "record_type": "payment", "amount": amount, "record_date": when, "reference": ref,
+            "description": f"Payment on verified work: {milestones[i][0]}", "milestone_id": ids[i],
+            "override_reason": why[0] if why else ""}))
+    return pr
+
+
+BORE = (10.22100, 7.90100)
+bore = mini_project({
+    "name": "Solar-Powered Borehole and Water Point, Unguwar Rimi", "category": "Water and sanitation",
+    "description": "Motorised borehole with solar pumping, 20,000-litre storage and four water points.",
+    "funding_ref": "NBDF-WSH-2026-007", "contract_ref": "NBDF/WSH/2026/007", "approved_budget": 26_000_000,
+    "contract_value": 24_000_000, "location_name": "Unguwar Rimi (fictional)", "planned_start": "2026-05-04",
+    "expected_completion": "2026-10-30", "approved_scope": "Drill and case a borehole; install solar pump and storage; build four water points.",
+    "objectives": "Safe water within 500 m for 2,400 residents.", "expected_beneficiaries": "About 2,400 residents",
+    "lifecycle_stage": "completed_handover"}, gombe, h_gombe,
+    [("Drilling and casing", 50, 12_000_000, ["Drilling log", "Pump test results"], "2026-06-30"),
+     ("Solar pump and storage", 35, 8_400_000, ["Installation photographs"], "2026-09-15"),
+     ("Water points and handover", 15, 3_600_000, ["Water point photographs"], "2026-10-30")],
+    claims=[100, 100, 100], observed=[100, 100, 100], verified=[100, 100, 100],
+    payments=[(0, 12_000_000, "2026-10-28", "PV-0741"), (1, 8_400_000, "2026-10-28", "PV-0742"), (2, 3_600_000, "2026-10-28", "PV-0743")],
+    insp_date="2026-10-20", site=BORE)
+bcert = ok(c.post(f"/api/projects/{bore['id']}/documents", headers=H_PM, data={"kind": "handover_certificate"},
+                  files={"file": ("handover-certificate-unguwar-rimi.txt",
+                                  b"SIMULATED DOCUMENT\nHandover certificate: borehole and water points handed to the Unguwar Rimi "
+                                  b"WASH committee on 2026-11-02.", "text/plain")}))
+ok(c.post(f"/api/projects/{bore['id']}/handovers", headers=H_PM, json={
+    "handover_date": "2026-11-02", "receiving_institution": "Unguwar Rimi WASH Committee", "document_id": bcert["id"]}))
+ok(c.post(f"/api/projects/{bore['id']}/utilisation-checks", headers=H_FO, json={
+    "check_date": "2026-12-08", "operational_status": "operational",
+    "observations": "All four water points flowing; queue of about 15 people at 8am.", "maintenance_issues": "",
+    "beneficiary_feedback": "Women's group reports the walk for water fell from 40 minutes to under 10."}))
+
+ROAD = (10.30200, 7.81900)
+road = mini_project({
+    "name": "Feeder Road Culverts and Drainage, Gidan Waya", "category": "Rural roads",
+    "description": "Box culverts and lined drainage on 3.2 km of feeder road to the Gidan Waya market.",
+    "funding_ref": "NBDF-RDS-2026-022", "contract_ref": "NBDF/RDS/2026/022", "approved_budget": 45_000_000,
+    "contract_value": 42_000_000, "location_name": "Gidan Waya (fictional)", "planned_start": "2026-06-01",
+    "expected_completion": "2027-01-31", "approved_scope": "Earthworks; three box culverts; lined side drains and laterite surfacing.",
+    "objectives": "All-season access to the market for 9 villages.", "expected_beneficiaries": "About 15,000 people in 9 villages",
+    "lifecycle_stage": "in_execution"}, tristar, h_tristar,
+    [("Earthworks", 40, 16_800_000, ["Earthworks photographs"], "2026-08-31"),
+     ("Box culverts", 35, 14_700_000, ["Culvert photographs", "Concrete cube test results"], "2026-11-15"),
+     ("Surfacing and drainage", 25, 10_500_000, ["Surfacing photographs"], "2027-01-31")],
+    claims=[100, 100, 0], observed=[100, 60, None], verified=[100, 60, None],
+    payments=[(0, 16_800_000, "2026-12-06", "PV-0790"), (1, 8_820_000, "2026-12-06", "PV-0791",
+                                                     "Board approved paying the verified 60% of the culverts while the claimed remainder is investigated.")],
+    insp_date="2026-12-01", site=ROAD)
+
+# ---------------------------------------------------------------- public site pages and community reports
+
+print("Publishing site pages and receiving community reports ...")
+for pr in (proj, school, bore, road):
+    ok(c.post(f"/api/projects/{pr['id']}/public-page", headers=H_PM, json={"enabled": True}))
+roof_ms = mids[3]
+lat, lng = near(SITE, 60)
+cr1 = ok(c.post(f"/api/public/projects/{proj['ref']}/reports", data={
+    "category": "no_work", "lat": lat, "lng": lng,
+    "message": "No builders have come to the site for about three weeks. There is no roof. Only one side has walls up to the top."}))
+ok(c.post(f"/api/community-reports/{cr1['id']}/triage", headers=H_VER, json={
+    "action": "accept", "milestone_id": roof_ms,
+    "notes": "Consistent with the 18 Nov field inspection (no roof structure on site)."}))
+ok(c.post(f"/api/public/projects/{proj['ref']}/reports", data={
+    "category": "other", "name": "Hauwa, community health volunteer", "consent": "true",
+    "message": "We were told the clinic will have a delivery bed, fridge for vaccines and solar. Nothing has come. Please check before they say it is finished."}))
+ok(c.post(f"/api/public/projects/{proj['ref']}/reports", data={
+    "category": "progress_seen", "message": "Today a lorry brought blocks and two men were working on the east side."}))
+
 st = ok(c.get(f"/api/projects/{PID}", headers=H_PM))["state"]
 d = ok(c.get(f"/api/projects/{PID}/discrepancies", headers=H_PM))
 print(f"\nProject {proj['ref']} ({PID}) seeded.")
@@ -360,5 +462,6 @@ for x in d:
 print(f"\nDemo logins (password: {PW}):")
 for e, r in [("amaka@northbridge.demo", "Portfolio Manager, funder"), ("ibrahim@sahelbuild.demo", "Project Manager, contractor"),
              ("grace@sentinel.demo", "Field Officer, monitor"), ("daniel@clearview.demo", "Independent Verifier"),
-             ("admin@northbridge.demo", "Organisation Admin, funder")]:
+             ("admin@northbridge.demo", "Organisation Admin, funder"), ("admin@gombecivil.demo", "Contractor admin (borehole)"),
+             ("admin@tristar.demo", "Contractor admin (feeder road)")]:
     print(f"  {e:28} {r}")

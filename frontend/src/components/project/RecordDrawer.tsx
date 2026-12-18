@@ -67,7 +67,7 @@ function Table({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
     <div className="divide-y divide-rule rounded-[3px] border border-rule text-[13px]">
       {rows.map(([k, v]) => (
-        <div key={k} className="grid grid-cols-[160px_1fr] gap-3 px-3 py-1.5"><span className="text-mute">{k}</span><span className="min-w-0 break-words">{v ?? "—"}</span></div>
+        <div key={k} className="grid grid-cols-[110px_1fr] gap-3 px-3 py-1.5 sm:grid-cols-[160px_1fr]"><span className="text-mute">{k}</span><span className="min-w-0 break-words">{v ?? "—"}</span></div>
       ))}
     </div>
   );

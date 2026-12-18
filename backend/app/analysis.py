@@ -28,6 +28,8 @@ DEFAULT_RULES = {
     "payment_ahead_pct": 20.0,           # paid share of a milestone's scheduled payment above evidenced completion
     "duplicate_hamming": 6.0,            # perceptual-hash distance treated as "highly similar"
     "utilisation_followup_days": 90.0,   # after handover, a utilisation check is expected within this window
+    "observation_half_life_days": 30.0,  # confidence in an inspection halves every N days: sites change
+    "stale_observation_days": 60.0,      # older than this, an inspection no longer supports releasing unverified claims
 }
 
 RULE_DESCRIPTIONS = {
@@ -39,6 +41,7 @@ RULE_DESCRIPTIONS = {
     "R6-missing-evidence": "A milestone with reported progress lacks one or more required evidence items.",
     "R7-handover": "Project reported complete or handed over without a handover certificate.",
     "R8-utilisation": "Handed-over project has no utilisation check within utilisation_followup_days.",
+    "R9-stale-observation": "The latest independent inspection of a milestone with unverified claims is older than stale_observation_days.",
     "AI-evidence": "AI evidence comparison judged a submission not to support its claim (signal only; severity capped at medium).",
 }
 
@@ -65,7 +68,15 @@ def _weighted(ms: list[Milestone], pct: dict[str, float | None]) -> float:
     return round(sum(m.weight_pct * (pct.get(m.id) or 0) for m in ms) / total, 1)
 
 
+def _age_days(ts) -> int | None:
+    if ts is None:
+        return None
+    return max(0, (date.today() - (ts.date() if hasattr(ts, "date") else ts)).days)
+
+
 def project_state(db: Session, p: Project) -> dict:
+    cfg = rules_for(db, p.owner_org_id)
+    half_life, stale_after = cfg["observation_half_life_days"], cfg["stale_observation_days"]
     ms = list(p.milestones)
     evidence = list(db.scalars(select(Evidence).where(Evidence.project_id == p.id).order_by(Evidence.submitted_at)))
     decisions = list(db.scalars(
@@ -79,6 +90,7 @@ def project_state(db: Session, p: Project) -> dict:
 
     observed: dict[str, float | None] = {}
     observed_src: dict[str, str] = {}
+    observed_at: dict[str, object] = {}
     verified: dict[str, float | None] = {}
     verified_src: dict[str, str] = {}
     satisfied: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -90,6 +102,7 @@ def project_state(db: Session, p: Project) -> dict:
         if ev.kind == "field_inspection" and ev.observed_pct is not None:
             observed[ev.milestone_id] = ev.observed_pct
             observed_src[ev.milestone_id] = ev.id
+            observed_at[ev.milestone_id] = ev.captured_at or ev.submitted_at
         d = latest_decision.get(ev.id)
         if d and d.decision == "verified":
             pct = d.verified_pct if d.verified_pct is not None else (
@@ -118,11 +131,16 @@ def project_state(db: Session, p: Project) -> dict:
         if m.reported_pct > 0:
             total_required += len(req)
             total_satisfied += len(req) - len(outstanding)
+        age = _age_days(observed_at.get(m.id))
         milestones_out.append({
             "id": m.id, "seq": m.seq, "name": m.name, "weight_pct": m.weight_pct,
             "payment_amount": m.payment_amount, "paid_amount": paid_by_ms.get(m.id, 0.0), "payment_refs": paid_refs.get(m.id, []),
             "reported_pct": m.reported_pct,
             "observed_pct": observed.get(m.id), "observed_ref": observed_src.get(m.id),
+            "observed_at": observed_at[m.id].isoformat() if m.id in observed_at else None,
+            "observed_age_days": age,
+            "observed_confidence_pct": round(100 * 0.5 ** (age / half_life), 0) if age is not None and half_life > 0 else None,
+            "observed_stale": age is not None and age > stale_after,
             "verified_pct": verified.get(m.id), "verified_ref": verified_src.get(m.id),
             "required_evidence": req, "evidence_by_item": sat, "outstanding_evidence": outstanding,
             "due_date": m.due_date.isoformat() if m.due_date else None,
@@ -144,6 +162,8 @@ def project_state(db: Session, p: Project) -> dict:
         sev_counts[d.severity] = sev_counts.get(d.severity, 0) + 1
 
     gate = release_gate(milestones_out, open_disc, disbursed, earned(verified), earned(observed), unlinked_payments)
+    # freshness matters where inspections still stand in for verification: claims above verified progress
+    live = [m for m in milestones_out if m["observed_age_days"] is not None and m["reported_pct"] > (m["verified_pct"] or 0)]
 
     return {
         "progress": {
@@ -180,6 +200,16 @@ def project_state(db: Session, p: Project) -> dict:
             "evidence_consistency": {
                 "open_discrepancies": len(open_disc), "by_severity": sev_counts,
                 "explanation": "Whether available records agree. Counts unresolved discrepancies; not a fraud indicator.",
+            },
+            "observation_freshness": {
+                "milestones": len(live),
+                "oldest_age_days": max((m["observed_age_days"] for m in live), default=None),
+                "mean_confidence_pct": round(sum(m["observed_confidence_pct"] for m in live) / len(live), 0) if live else None,
+                "stale_milestones": sum(1 for m in live if m["observed_stale"]),
+                "half_life_days": half_life, "stale_after_days": stale_after,
+                "explanation": f"Sites change after an inspection. Confidence in an inspection halves every {half_life:.0f} days; "
+                               f"after {stale_after:.0f} days it no longer supports releasing unverified claims. "
+                               "Counted on milestones whose claims are not yet fully verified.",
             },
             "verification_confidence": {
                 "pct_of_reported_verified": round(min(100.0, 100 * ver_overall / reported), 1) if reported else None,
@@ -226,6 +256,9 @@ def release_gate(milestones: list[dict], open_disc: list, disbursed: float, veri
         elif outstanding_claim > 0 and (m["verified_pct"] or 0) < (m["observed_pct"] or 0):
             blockers.append({"text": f"Observed {m['observed_pct']:.0f}% awaits a human verification decision",
                              "ref": m["observed_ref"] or m["id"]})
+        if m.get("observed_stale") and supportable < outstanding_claim - 0.5:
+            blockers.append({"text": f"Latest inspection is {m['observed_age_days']} days old (confidence {m['observed_confidence_pct']:.0f}%); "
+                                     "request a fresh inspection", "ref": m["observed_ref"] or m["id"]})
 
         if pay <= 0:
             status, reason = "not_scheduled", "No scheduled payment for this milestone."
@@ -237,6 +270,8 @@ def release_gate(milestones: list[dict], open_disc: list, disbursed: float, veri
             reason = "Payments match the claimed work." if paid > 0 else "No progress claimed yet."
         elif any(b["text"].startswith(("High", "Critical", "Required")) for b in blockers):
             status, reason = "hold", "Blocking discrepancies or missing required evidence."
+        elif any(b["text"].startswith("Latest inspection") for b in blockers):
+            status, reason = "hold", "The latest independent inspection is too old to rely on; inspect again before releasing."
         elif supportable >= outstanding_claim - 0.5:
             status, reason = "release", "Claimed work is human-verified."
         elif supportable > 0:
@@ -409,6 +444,19 @@ def run_rules(db: Session, p: Project, actor: Actor | None = None) -> list[Discr
                 evidence_refs=[m["id"]], detection_method="rule:R6-missing-evidence",
                 severity="high" if m["paid_amount"] > 0 else "medium",
                 severity_basis="payment already released => high, otherwise medium")
+
+    # R9 stale observation
+    for m in st["milestones"]:
+        if m["observed_stale"] and m["reported_pct"] > (m["verified_pct"] or 0):
+            add(rule_key=f"R9:{m['id']}", category="missing_milestone_evidence", milestone_id=m["id"],
+                title=f"'{m['name']}': latest inspection is {m['observed_age_days']} days old",
+                description=(f"The latest independent inspection ({m['observed_ref']}, {m['observed_at'][:10]}) is "
+                             f"{m['observed_age_days']} days old, beyond the {cfg['stale_observation_days']:.0f}-day limit, while "
+                             f"{m['reported_pct']:.0f}% is claimed and {(m['verified_pct'] or 0):.0f}% is verified. Its confidence "
+                             f"has decayed to {m['observed_confidence_pct']:.0f}%. A fresh inspection is needed before more is released."),
+                evidence_refs=[m["id"]] + ([m["observed_ref"]] if m["observed_ref"] else []),
+                detection_method="rule:R9-stale-observation", severity="medium",
+                severity_basis=f"inspection age {m['observed_age_days']} d > {cfg['stale_observation_days']:.0f} d with unverified claims => medium")
 
     # R7 handover
     handovers = list(db.scalars(select(Handover).where(Handover.project_id == p.id)))

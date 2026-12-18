@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ContractorHint } from "@/components/ContractorRecord";
 import SiteMap from "@/components/SiteMap";
 import { ErrorNote, Field } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -44,12 +45,12 @@ export default function NewProject() {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-[1100px] px-8 py-8">
+    <form onSubmit={submit} className="mx-auto max-w-[1100px] px-4 py-6 md:px-8 md:py-8">
       <div className="kicker">Journey A · step 1</div>
       <h1 className="font-serif text-[30px] font-semibold">Register a project</h1>
       <p className="mt-1 max-w-[640px] text-mute">A structured project record before implementation begins. The platform assigns a unique ID and reference; identity combines the funding reference, implementer, location, contract reference and scope so evidence cannot be attached to the wrong project.</p>
 
-      <div className="mt-6 grid grid-cols-2 gap-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="card space-y-3 p-5">
           <div className="kicker">Identity</div>
           <Field label="Project name"><input className="field" value={f.name} onChange={set("name")} required /></Field>
@@ -66,6 +67,7 @@ export default function NewProject() {
                 <option value="">—</option>
                 {orgs.filter((o) => o.type === type || (type === "assurance" && o.type === "monitor")).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
+              {k === "contractor_org_id" && <ContractorHint orgId={f.contractor_org_id} />}
             </Field>
           ))}
         </div>
@@ -98,7 +100,7 @@ export default function NewProject() {
         </div>
       </div>
 
-      <div className="card mt-6 grid grid-cols-3 gap-4 p-5">
+      <div className="card mt-6 grid gap-4 p-5 md:grid-cols-3">
         <Field label="Approved scope"><textarea className="field" rows={4} value={f.approved_scope} onChange={set("approved_scope")} required /></Field>
         <Field label="Project objectives"><textarea className="field" rows={4} value={f.objectives} onChange={set("objectives")} /></Field>
         <Field label="Expected beneficiaries"><textarea className="field" rows={4} value={f.expected_beneficiaries} onChange={set("expected_beneficiaries")} /></Field>

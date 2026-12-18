@@ -32,7 +32,7 @@ export default function EvidenceDetail({ id, onChanged, onRef }: { id: string; o
         <span className="text-[12.5px] text-mute">by {e.submitter} · {e.submitter_org} · {dt(e.submitted_at)}</span>
       </div>
 
-      <div className="grid grid-cols-[1.3fr_1fr] gap-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.3fr_1fr]">
         <div>
           {e.files.length ? (
             <div className="grid grid-cols-2 gap-2">
@@ -156,7 +156,7 @@ function DecisionForm({ e, onDone }: { e: any; onDone: () => void }) {
           </label>
         ))}
       </div>
-      <div className="mt-3 grid grid-cols-[1fr_140px] gap-3">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
         <Field label="Decision">
           <select className="field" value={decision} onChange={(x) => setDecision(x.target.value)}>
             {["verified", "under_review", "requires_additional_evidence", "disputed", "rejected"].map((s) => <option key={s} value={s}>{human(s)}</option>)}

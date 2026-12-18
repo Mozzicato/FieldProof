@@ -318,3 +318,44 @@ class ReportIssue(Base):
     audit_head: Mapped[str] = mapped_column(String(64), default="")
     audit_events: Mapped[int] = mapped_column(Integer, default=0)
     summary: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+# ---------------------------------------------------------------- public transparency
+
+class PublicPage(Base):
+    """Opt-in public page for a project (reached from the QR code on the site sign)."""
+    __tablename__ = "public_pages"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled_by: Mapped[str] = mapped_column(String(300), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+COMMUNITY_CATEGORIES = ("no_work", "progress_seen", "poor_quality", "facility_in_use", "facility_not_in_use", "other")
+COMMUNITY_STATUSES = ("new", "accepted", "dismissed")
+
+
+class CommunityReport(Base):
+    """Something a member of the public reported from the project's public page.
+
+    It is not evidence on arrival: an independent reviewer accepts it (it then becomes beneficiary-feedback
+    evidence, attributed to the reviewer and citing this report) or dismisses it with a reason."""
+    __tablename__ = "community_reports"
+    id: Mapped[str] = _id("CR")
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    category: Mapped[str] = mapped_column(String(40), default="other")
+    message: Mapped[str] = mapped_column(Text)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reporter_name: Mapped[str] = mapped_column(String(200), default="")
+    reporter_contact: Mapped[str] = mapped_column(String(200), default="")
+    contact_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    photo_sha256: Mapped[str] = mapped_column(String(64), default="")
+    photo_path: Mapped[str] = mapped_column(String(500), default="")
+    photo_mime: Mapped[str] = mapped_column(String(100), default="")
+    source_hash: Mapped[str] = mapped_column(String(64), default="", index=True)  # keyed hash of the sender's IP, for rate limits
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(20), default="new")
+    triaged_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    triage_notes: Mapped[str] = mapped_column(Text, default="")
+    evidence_id: Mapped[str | None] = mapped_column(ForeignKey("evidence.id"), nullable=True)

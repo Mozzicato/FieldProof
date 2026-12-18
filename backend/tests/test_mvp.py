@@ -148,3 +148,67 @@ def test_report_is_verifiable(client, project):
 def test_timeline_forecast(client, project):
     tl = client.get(f"/api/projects/{project['id']}/timeline", headers=h(client, "amaka@northbridge.demo")).json()
     assert tl["points"][-1]["reported"] == 80.0 and tl["forecast"]["days_late"] > 0
+
+
+def test_observation_confidence_decays(project):
+    f = project["measures"]["observation_freshness"]
+    assert f["milestones"] and 0 < f["mean_confidence_pct"] <= 100 and f["half_life_days"] == 30
+
+
+def test_stale_inspection_holds_release_and_raises_r9(client, project):
+    pm = h(client, "amaka@northbridge.demo")
+    road = next(p for p in client.get("/api/projects", headers=pm).json() if "Feeder Road" in p["name"])
+    assert client.put("/api/rules", headers=pm, json={"stale_observation_days": 1}).status_code == 200
+    try:
+        client.post(f"/api/projects/{road['id']}/discrepancies/scan", headers=pm)
+        st = client.get(f"/api/projects/{road['id']}", headers=pm).json()["state"]
+        culverts = next(r for r in st["release_gate"]["milestones"] if r["seq"] == 2)
+        assert culverts["status"] == "hold" and any(b["text"].startswith("Latest inspection") for b in culverts["blockers"])
+        ds = client.get(f"/api/projects/{road['id']}/discrepancies", headers=pm).json()
+        assert any(d["detection_method"] == "rule:R9-stale-observation" and d["status"] == "open" for d in ds)
+    finally:
+        client.put("/api/rules", headers=pm, json={"stale_observation_days": 60})
+        client.post(f"/api/projects/{road['id']}/discrepancies/scan", headers=pm)
+    ds = client.get(f"/api/projects/{road['id']}/discrepancies", headers=pm).json()
+    assert not any(d["detection_method"] == "rule:R9-stale-observation" and d["status"] == "open" for d in ds)
+
+
+def test_public_page_and_community_reports(client, project):
+    pub = client.get(f"/api/public/projects/{project['ref']}").json()
+    assert pub["progress"]["reported_pct"] == 80.0 and pub["community_reports"]["received"] >= 3
+    assert "reporter_contact" not in str(pub) and "Hauwa" not in str(pub)
+    assert client.get("/api/public/projects/FP-0000-9999").status_code == 404
+    # name/contact without consent is refused; anonymous is fine
+    assert client.post(f"/api/public/projects/{project['ref']}/reports", data={"message": "Saw nothing", "name": "A"}).status_code == 400
+    rid = client.post(f"/api/public/projects/{project['ref']}/reports",
+                      data={"message": "The site has been quiet all week.", "category": "no_work"}).json()["id"]
+    # the delivery team cannot triage reports about its own project; dismissing needs a reason
+    assert client.post(f"/api/community-reports/{rid}/triage", headers=h(client, "ibrahim@sahelbuild.demo"),
+                       json={"action": "dismiss", "notes": "x"}).status_code == 403
+    ver = h(client, "daniel@clearview.demo")
+    assert client.post(f"/api/community-reports/{rid}/triage", headers=ver, json={"action": "dismiss"}).status_code == 400
+    ms = client.get(f"/api/projects/{project['id']}", headers=ver).json()["milestones"][3]["id"]
+    r = client.post(f"/api/community-reports/{rid}/triage", headers=ver, json={"action": "accept", "milestone_id": ms}).json()
+    ev = client.get(f"/api/evidence/{r['evidence_id']}", headers=ver).json()
+    assert ev["kind"] == "beneficiary_feedback" and rid in ev["description"]
+    audit = client.get(f"/api/projects/{project['id']}/audit", headers=ver).json()
+    assert audit["chain"]["intact"] and any(e["action"] == "community_report.received" for e in audit["events"])
+
+
+def test_site_sign_pdf(client, project):
+    r = client.get(f"/api/projects/{project['id']}/site-sign.pdf", headers=h(client, "grace@sentinel.demo"))
+    assert r.status_code == 200 and r.content[:4] == b"%PDF"
+
+
+def test_contractor_track_record(client):
+    rows = {r["name"]: r for r in client.get("/api/contractors", headers=h(client, "amaka@northbridge.demo")).json()["contractors"]}
+    assert rows["Gombe Civil Works Ltd"]["band"] == "strong"
+    assert rows["Sahel BuildWorks Ltd"]["confirmed_pct"] < rows["Tri-Star Construction Ltd"]["confirmed_pct"] < 100
+
+
+def test_impact_model_and_demo_reset_guard(client):
+    r = client.get("/api/public/impact").json()
+    m = {x["key"]: x for x in r["metrics"]}
+    assert m["exposure_avg"]["fp"]["mean"] < m["exposure_avg"]["base"]["mean"]
+    assert r["tradeoffs"][0]["value"]["mean"] > 0  # honest contractors wait longer: reported, not hidden
+    assert client.post("/api/demo/reset", headers=h(client, "amaka@northbridge.demo")).status_code == 403

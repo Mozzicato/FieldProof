@@ -59,7 +59,7 @@ export default function DiscrepancyDetail({ d }: { d: any }) {
       {can ? (
         <div className="rounded-[4px] border-2 border-ink/80 bg-paper p-4">
           <div className="kicker mb-2 !text-ink">Investigation</div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Assign independent reviewer">
               <select className="field" value={assign} onChange={(e) => setAssign(e.target.value)}>
                 <option value="">—</option>

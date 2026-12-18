@@ -43,7 +43,7 @@ export default function Capture() {
   }, [pid]);
 
   return (
-    <div className="mx-auto grid max-w-[1150px] grid-cols-[1.4fr_1fr] gap-8 px-8 py-8">
+    <div className="mx-auto grid max-w-[1150px] gap-6 px-4 py-6 md:px-8 md:py-8 lg:grid-cols-[1.4fr_1fr] lg:gap-8">
       <div>
         <div className="kicker">Journey C · independent field verification</div>
         <h1 className="font-serif text-[30px] font-semibold">Field capture</h1>

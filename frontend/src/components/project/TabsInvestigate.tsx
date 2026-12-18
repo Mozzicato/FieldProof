@@ -34,7 +34,7 @@ export function Discrepancies() {
       </div>}>
       <div className="card divide-y divide-rule">
         {rows.map((x) => (
-          <button key={x.id} onClick={() => openRef(x.id)} className="grid w-full grid-cols-[78px_1fr_170px_150px_130px] items-start gap-3 px-4 py-3 text-left hover:bg-paper">
+          <button key={x.id} onClick={() => openRef(x.id)} className="grid w-full items-start gap-1.5 px-4 md:grid-cols-[78px_1fr_170px_150px_130px] md:gap-3 py-3 text-left hover:bg-paper">
             <Severity s={x.severity} />
             <span><span className="text-[13.5px] font-medium leading-snug">{x.title}</span>
               <span className="mt-0.5 block text-[12px] text-mute">{human(x.category)}{x.milestone_id && ` · ${ms[x.milestone_id]}`} · <span className="id">{x.id}</span></span></span>
@@ -118,7 +118,7 @@ export function Assistant() {
   }
 
   return (
-    <div className="grid grid-cols-[1fr_300px] gap-6">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_300px]">
       <div>
         <Section tour="assistant" title="Investigation assistant" kicker={aiEnabled ? "AI (Groq) · answers cite project records" : "Rules mode · set GROQ_API_KEY for free-form analysis"}>
           <div className="space-y-5">
@@ -131,7 +131,7 @@ export function Assistant() {
                   {r.statements.map((s: any, j: number) => {
                     const [label, tone] = TYPE[s.type] || [s.type, ""];
                     return (
-                      <div key={j} className="grid grid-cols-[150px_1fr] gap-3">
+                      <div key={j} className="grid grid-cols-1 gap-1 sm:grid-cols-[150px_1fr] sm:gap-3">
                         <span className={cx("h-fit rounded-[2px] border-l-2 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider", tone)}>{label}</span>
                         <div className="text-[13.5px] leading-relaxed">
                           {s.text}
@@ -186,7 +186,7 @@ export function Handover() {
   const reviewer = ["verifier", "portfolio_manager"].includes(session.role);
 
   return (
-    <div className="grid grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Section title="Handover" kicker={`Status: ${human(h.handover_status)}`}
         action={["project_manager", "portfolio_manager", "org_admin"].includes(session.role) && <button className="btn-ink" onClick={() => setMode("handover")}>Record handover</button>}>
         <p className="mb-3 text-[12.5px] text-mute">Completion is not service delivery. A project is never marked successful because construction is reported complete.</p>
@@ -284,7 +284,7 @@ export function Audit() {
         {a.chain.intact ? `✓ Chain intact · ${a.chain.checked} events verified` : `✗ Chain broken at #${a.chain.broken_at_seq}`}</span>}>
       <div className="card">
         {a.events.map((e: any) => (
-          <div key={e.seq} className="grid grid-cols-[50px_150px_1fr_1.4fr] gap-3 border-b border-rule px-4 py-2 text-[12.5px] last:border-0">
+          <div key={e.seq} className="grid gap-1 border-b md:grid-cols-[50px_150px_1fr_1.4fr] md:gap-3 border-rule px-4 py-2 text-[12.5px] last:border-0">
             <span className="id text-mute">#{e.seq}</span>
             <span className="text-mute">{dt(e.ts)}</span>
             <span><b className="font-medium">{e.action}</b> <Ref id={e.entity_id} onClick={/^(EV|DSC|FIN|MS|DOC|PRJ|VD)-/.test(e.entity_id) ? openRef : undefined} />

@@ -18,14 +18,14 @@ export default function Queue() {
   const reviewer = ["verifier", "portfolio_manager"].includes(session.role);
 
   return (
-    <div className="mx-auto max-w-[1200px] px-8 py-8">
+    <div className="mx-auto max-w-[1200px] px-4 py-6 md:px-8 md:py-8">
       <div className="kicker">FR-06 · human decisions only</div>
-      <h1 className="font-serif text-[30px] font-semibold">Verification queue</h1>
+      <h1 className="font-serif text-[26px] font-semibold md:text-[30px]">Verification queue</h1>
       <p className="mt-1 max-w-[700px] text-mute">Evidence awaiting an independent decision. You cannot review submissions from your own organisation, and delivery organisations cannot verify their own projects.</p>
       {reviewer && (
         <label className="mt-4 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />Only items I am permitted to review</label>
       )}
-      <div className="card mt-4 divide-y divide-rule">
+      <div className="card mt-4 overflow-x-auto"><div className="min-w-[860px] divide-y divide-rule">
         {list.map((e) => (
           <button key={e.id} onClick={() => setOpen(e.id)} className="grid w-full grid-cols-[110px_160px_1.3fr_1fr_120px_130px] items-center gap-3 px-4 py-3 text-left text-[13px] hover:bg-paper">
             <span className="id">{e.id}</span>
@@ -38,6 +38,7 @@ export default function Queue() {
           </button>
         ))}
         {rows && !list.length && <div className="p-6"><Empty>Nothing waiting for you.</Empty></div>}
+        </div>
       </div>
       {open && (
         <Modal title={`Review ${open}`} wide onClose={() => { setOpen(null); load(); }}>

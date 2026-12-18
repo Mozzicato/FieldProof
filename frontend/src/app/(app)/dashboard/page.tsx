@@ -26,17 +26,17 @@ export default function Dashboard() {
   const holds = ps.reduce((n, p) => n + (p.gate?.holds || 0), 0);
 
   return (
-    <div className="mx-auto max-w-[1200px] px-8 py-8">
-      <div className="mb-6 flex items-end justify-between">
+    <div className="mx-auto max-w-[1200px] px-4 py-6 md:px-8 md:py-8">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="kicker">{session.org.name}</div>
-          <h1 className="font-serif text-[30px] font-semibold tracking-tight">Portfolio assurance</h1>
+          <h1 className="font-serif text-[26px] font-semibold tracking-tight md:text-[30px]">Portfolio assurance</h1>
         </div>
         {canCreate && <Link href="/projects/new" className="btn-ink">+ Register project</Link>}
       </div>
       <ErrorNote error={error} />
 
-      <div className="card mb-6 grid grid-cols-5 divide-x divide-rule" data-tour="portfolio">
+      <div className="card mb-6 grid grid-cols-2 [&>*]:border-rule max-md:[&>*]:border-b md:grid-cols-5 md:divide-x md:divide-rule" data-tour="portfolio">
         <Stat label="Projects" value={ps.length} sub={`${ps.filter((p) => p.is_simulated).length} simulated`} />
         <Stat label="Disbursed / contract" value={moneyShort(disbursed)} sub={`of ${moneyShort(contract)} (${contract ? pct((100 * disbursed) / contract) : "—"})`} />
         <Stat label="Paid ahead of verified work" value={moneyShort(ahead)} sub={`${holds} milestone payment${holds === 1 ? "" : "s"} on hold`} tone={ahead ? "text-critical" : "text-verified"} />
@@ -44,7 +44,7 @@ export default function Dashboard() {
         <Stat label="High / critical" value={crit} sub="need an independent reviewer" tone={crit ? "text-critical" : ""} />
       </div>
 
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-serif text-[19px] font-semibold">Projects</h2>
         <LedgerKey />
       </div>
@@ -55,7 +55,7 @@ export default function Dashboard() {
           const m = p.measures;
           const sev = m.evidence_consistency.by_severity;
           return (
-            <Link key={p.id} href={`/projects/${p.id}`} className="card grid grid-cols-[1.5fr_1.3fr_.9fr_.9fr] gap-6 px-5 py-4 transition hover:border-ink-2">
+            <Link key={p.id} href={`/projects/${p.id}`} className="card grid gap-4 px-4 py-4 transition hover:border-ink-2 sm:grid-cols-2 md:px-5 lg:grid-cols-[1.5fr_1.3fr_.9fr_.9fr] lg:gap-6">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="id text-mute">{p.ref}</span>

@@ -50,13 +50,13 @@ export default function Organisation() {
   }
 
   return (
-    <div className="mx-auto max-w-[1150px] px-8 py-8">
+    <div className="mx-auto max-w-[1150px] px-4 py-6 md:px-8 md:py-8">
       <div className="kicker">{session.org.type}</div>
       <h1 className="font-serif text-[30px] font-semibold">{session.org.name}</h1>
       {msg && <div className="mt-3 rounded-[3px] border border-verified/40 bg-verified-soft px-3 py-2 text-[13px]">{msg}</div>}
       <div className="mt-2"><ErrorNote error={error} /></div>
 
-      <div className="mt-6 grid grid-cols-[1.2fr_1fr] gap-8">
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.2fr_1fr]">
         <Section title="Members" kicker="Role-based access">
           <div className="card divide-y divide-rule">
             {members.map((m) => (
@@ -67,7 +67,7 @@ export default function Organisation() {
             ))}
           </div>
           {admin && (
-            <form onSubmit={invite} className="card mt-4 grid grid-cols-2 gap-3 p-4">
+            <form onSubmit={invite} className="card mt-4 grid gap-3 p-4 sm:grid-cols-2">
               <div className="kicker col-span-2">Invite a user</div>
               <Field label="Name"><input className="field" value={inv.name} onChange={(e) => setInv({ ...inv, name: e.target.value })} required /></Field>
               <Field label="Email"><input className="field" type="email" value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} required /></Field>
@@ -99,13 +99,13 @@ export default function Organisation() {
 
       {admin && (
         <Section title="User activity" kicker="Latest 200 actions by members of this organisation">
-          <div className="card divide-y divide-rule">
+          <div className="card overflow-x-auto"><div className="min-w-[640px] divide-y divide-rule">
             {activity.map((a) => (
               <div key={a.seq} className="grid grid-cols-[150px_1fr_1fr_120px] gap-3 px-4 py-1.5 text-[12.5px]">
                 <span className="text-mute">{dt(a.ts)}</span><span>{a.actor}</span><span className="font-medium">{a.action}</span><span className="id text-mute">{a.entity_id}</span>
               </div>
             ))}
-          </div>
+          </div></div>
         </Section>
       )}
     </div>

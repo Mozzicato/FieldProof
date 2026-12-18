@@ -2,7 +2,7 @@
 
 /** Offline evidence outbox (NFR-03): drafts and captured media persist in IndexedDB and sync when online.
  *  Each item carries a client_submission_id so the server de-duplicates retries. */
-import { createStore, del, entries, set } from "idb-keyval";
+import { clear, createStore, del, entries, set } from "idb-keyval";
 import { api, ApiError } from "./api";
 
 export type OutboxItem = {
@@ -55,4 +55,8 @@ export async function flushOutbox(): Promise<{ sent: number; failed: number }> {
     }
   }
   return { sent, failed };
+}
+
+export async function clearOutbox() {
+  await clear(store);
 }

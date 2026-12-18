@@ -3,6 +3,7 @@
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ProjectCtx, ProjectData } from "@/components/project/ctx";
+import Community from "@/components/project/Community";
 import Overview from "@/components/project/Overview";
 import RecordDrawer from "@/components/project/RecordDrawer";
 import { Assistant, Audit, Discrepancies, Handover } from "@/components/project/TabsInvestigate";
@@ -12,7 +13,7 @@ import { api, d, download, human } from "@/lib/api";
 
 const TABS = [
   ["overview", "Overview"], ["milestones", "Milestones"], ["finance", "Finance"], ["evidence", "Evidence"],
-  ["discrepancies", "Discrepancies"], ["assistant", "Investigate"], ["handover", "Handover & use"], ["audit", "History"],
+  ["discrepancies", "Discrepancies"], ["assistant", "Investigate"], ["community", "Community"], ["handover", "Handover & use"], ["audit", "History"],
 ] as const;
 
 function ProjectWorkspace() {
@@ -54,25 +55,25 @@ function ProjectWorkspace() {
   return (
     <ProjectCtx.Provider value={{ ...data, reload, openRef: setRef }}>
       <div className="border-b border-rule bg-sheet/80">
-        <div className="mx-auto max-w-[1280px] px-8 pt-6">
+        <div className="mx-auto max-w-[1280px] px-4 pt-5 md:px-8 md:pt-6">
           {p.is_simulated && <div className="mb-3 inline-block rounded-[2px] bg-claim px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-widest text-white">Simulated data · fictional demonstration project</div>}
-          <div className="flex items-start justify-between gap-6">
+          <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:gap-6">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-mute">
                 <span className="id font-medium text-ink">{p.ref}</span><span className="id">{p.id}</span>
                 <span>Funding {p.funding_ref || "—"}</span><span>Contract {p.contract_ref || "—"}</span>
               </div>
-              <h1 className="mt-1 font-serif text-[27px] leading-tight font-semibold tracking-tight">{p.name}</h1>
+              <h1 className="mt-1 font-serif text-[22px] leading-tight font-semibold tracking-tight md:text-[27px]">{p.name}</h1>
               <div className="mt-1 text-[12.5px] text-mute">
                 {p.location_name} · {human(p.lifecycle_stage)} · {d(p.planned_start)} → {d(p.expected_completion)} ·
                 {" "}Funder <b className="font-medium text-ink-2">{p.funder || "—"}</b> · Implementer <b className="font-medium text-ink-2">{p.implementer || "—"}</b> · Contractor <b className="font-medium text-ink-2">{p.contractor || "—"}</b>
                 {p.monitor && <> · Monitor <b className="font-medium text-ink-2">{p.monitor}</b></>}
               </div>
             </div>
-            <div className="relative flex shrink-0 gap-2">
+            <div className="relative flex shrink-0 flex-wrap gap-2">
               <button className="btn-line" onClick={() => setExportOpen(!exportOpen)}>Export CSV ▾</button>
               {exportOpen && (
-                <div className="absolute right-[150px] top-9 z-20 w-48 rounded-[3px] border border-rule bg-sheet py-1 shadow-lg">
+                <div className="absolute left-0 top-9 z-20 w-48 rounded-[3px] border border-rule bg-sheet py-1 shadow-lg">
                   {["milestones", "financial_records", "evidence", "discrepancies", "decisions"].map((k) => (
                     <button key={k} className="block w-full px-3 py-1.5 text-left text-[13px] hover:bg-paper"
                       onClick={() => { setExportOpen(false); download(`/api/projects/${id}/export/${k}.csv`, `${p.ref}-${k}.csv`); }}>{human(k)}</button>
@@ -82,23 +83,24 @@ function ProjectWorkspace() {
               <button className="btn-ink" data-tour="report" onClick={report} disabled={busy}>{busy ? "Generating…" : "Assurance report (PDF)"}</button>
             </div>
           </div>
-          <nav className="mt-5 flex gap-1">
+          <nav className="-mx-4 mt-5 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0">
             {TABS.map(([k, l]) => (
               <button key={k} onClick={() => goTab(k)}
-                className={cx("relative -mb-px border-b-2 px-3 py-2 text-[13px] font-medium transition", tab === k ? "border-claim text-ink" : "border-transparent text-mute hover:text-ink")}>
+                className={cx("relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium transition", tab === k ? "border-claim text-ink" : "border-transparent text-mute hover:text-ink")}>
                 {l}{k === "discrepancies" && open > 0 && <span className="ml-1.5 rounded-full bg-high px-1.5 text-[10.5px] text-white">{open}</span>}
               </button>
             ))}
           </nav>
         </div>
       </div>
-      <div className="mx-auto max-w-[1280px] px-8 py-6">
+      <div className="mx-auto max-w-[1280px] px-4 py-5 md:px-8 md:py-6">
         {tab === "overview" && <Overview goTab={goTab} />}
         {tab === "milestones" && <Milestones />}
         {tab === "finance" && <Finance />}
         {tab === "evidence" && <EvidenceTab />}
         {tab === "discrepancies" && <Discrepancies />}
         {tab === "assistant" && <Assistant />}
+        {tab === "community" && <Community />}
         {tab === "handover" && <Handover />}
         {tab === "audit" && <Audit />}
       </div>

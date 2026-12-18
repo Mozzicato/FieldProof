@@ -71,7 +71,7 @@ export default function Timeline() {
   return (
     <Section tour="timeline" title="Progress and payment over time" kicker="Trend · forecast from independent observation"
       action={<button className="text-[12.5px] underline" onClick={() => setTable(!table)}>{table ? "Chart" : "Table view"}</button>}>
-      <div className="card grid grid-cols-[1fr_250px]">
+      <div className="card grid grid-cols-1 lg:grid-cols-[1fr_250px]">
         <div className="relative border-r border-rule p-3">
           {/* legend */}
           <div className="mb-1 flex flex-wrap gap-4 px-1 text-[11.5px] text-ink-2">

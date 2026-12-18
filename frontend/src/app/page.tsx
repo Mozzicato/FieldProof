@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import ImpactSection from "@/components/Impact";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Shell";
@@ -33,7 +34,7 @@ export default function Landing() {
   useEffect(() => {
     setSignedIn(!!getSession());
     fetch(`${API}/api/public/demo`).then((r) => r.json())
-      .then((d) => setDemo(d.projects.find((p: Demo) => p.reported_pct > p.observed_pct) || d.projects[0] || null))
+      .then((d) => setDemo([...d.projects].sort((a: Demo, b: Demo) => b.paid_ahead_of_verified - a.paid_ahead_of_verified)[0] || null))
       .catch(() => {});
   }, []);
 
@@ -57,20 +58,21 @@ export default function Landing() {
     <div className="min-h-screen">
       {/* ---------- hero ---------- */}
       <header className="relative overflow-hidden bg-ink text-paper">
-        <nav className="relative z-10 mx-auto flex max-w-[1180px] items-center justify-between px-8 py-5">
+        <nav className="relative z-10 mx-auto flex max-w-[1180px] items-center justify-between gap-3 px-4 py-4 md:px-8 md:py-5">
           <Logo />
-          <div className="flex items-center gap-5 text-[13px]">
-            <a href="#how" className="text-paper/70 hover:text-paper">How it works</a>
-            <a href="#roles" className="text-paper/70 hover:text-paper">Try a role</a>
+          <div className="flex items-center gap-3 text-[13px] md:gap-5">
+            <a href="#how" className="hidden text-paper/70 hover:text-paper sm:inline">How it works</a>
+            <a href="#impact" className="hidden text-paper/70 hover:text-paper sm:inline">Impact</a>
+            <a href="#roles" className="hidden text-paper/70 hover:text-paper md:inline">Try a role</a>
             {signedIn ? <Link href="/dashboard" className="rounded-[3px] border border-paper/30 px-3 py-1.5 hover:bg-paper/10">Open dashboard →</Link>
               : <Link href="/login" className="rounded-[3px] border border-paper/30 px-3 py-1.5 hover:bg-paper/10">Sign in</Link>}
           </div>
         </nav>
 
-        <div className="relative z-10 mx-auto grid max-w-[1180px] gap-12 px-8 pb-20 pt-10 lg:grid-cols-[1.15fr_1fr]">
+        <div className="relative z-10 mx-auto grid max-w-[1180px] gap-10 px-4 pb-14 pt-6 md:px-8 md:pb-20 md:pt-10 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
           <div>
             <div className="kicker !text-claim">Delivery assurance for public and donor-funded projects</div>
-            <h1 className="mt-4 font-serif text-[54px] font-semibold leading-[1.02] tracking-tight">
+            <h1 className="mt-4 font-serif text-[40px] font-semibold leading-[1.02] tracking-tight md:text-[54px]">
               {d ? <>{moneyShort(d.disbursed, cur)} paid.<br /><span className="text-sky-300">{pct(d.observed_pct)}</span> built.</> : <>Paid for it.<br />Was it built?</>}
             </h1>
             <p className="mt-6 max-w-[540px] text-[16px] leading-relaxed text-paper/75">
@@ -86,6 +88,7 @@ export default function Landing() {
               <a href="#roles" className="rounded-[3px] border border-paper/30 px-5 py-2.5 text-[14px] hover:bg-paper/10">Explore as any role</a>
             </div>
             <p className="mt-4 text-[12px] text-paper/45">No sign-up. One click signs you in to a fictional demonstration project; all data is simulated.</p>
+            {d && <p className="mt-2 text-[12.5px] text-paper/60">Or see what the community sees: <Link href={`/p/${d.ref}`} className="text-claim underline">the public site page behind the QR sign →</Link></p>}
           </div>
 
           {/* live ledger card */}
@@ -121,27 +124,36 @@ export default function Landing() {
         </svg>
       </header>
 
-      {/* ---------- problem ---------- */}
+      {/* ---------- problem, with sources ---------- */}
       <section className="border-b border-rule bg-sheet">
-        <div className="mx-auto grid max-w-[1180px] gap-px px-8 py-12 md:grid-cols-3">
-          {[["The report is not the building.", "Completion percentages come from the contractor. Funders often see nothing else until handover."],
-            ["Payments follow paperwork.", "Tranches are released against certificates and invoices, not against independent evidence of the work."],
-            ["Nobody checks if the clinic opened.", "Once a project is handed over, nobody records whether the facility is actually being used."]].map(([h, t]) => (
-            <div key={h} className="pr-8">
-              <div className="font-serif text-[20px] font-semibold leading-snug">{h}</div>
-              <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{t}</p>
-            </div>
-          ))}
+        <div className="mx-auto max-w-[1180px] px-4 py-12 md:px-8">
+          <div className="kicker">The problem, in Nigeria&apos;s own numbers</div>
+          <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-4">
+            {[["11,886", "federal projects found abandoned by the Presidential Projects Assessment Committee, needing an estimated ₦7.78trn to finish.", "PPAC 2011, cited in Senate debate"],
+              ["~52%", "of 2024 federal capital projects tracked by BudgIT showed evidence of delivery. 92 projects worth ₦15.07bn were “delivered” only on paper.", "BudgIT Tracka 2024–26"],
+              ["643", "of 3,265 tracked constituency projects had not started at all; 774 had no specified location.", "Tracka, Jan 2020 – Jun 2021"],
+              ["~20%", "of Nigeria’s 30,000+ primary health centres are fully functional. In a 6-state audit only 29% of “revitalised” PHCs met the benchmark.", "SOFPON 2026; BudgIT PHC audit"]].map(([n, t, src]) => (
+              <div key={n}>
+                <div className="font-serif text-[34px] font-semibold leading-none text-claim">{n}</div>
+                <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{t}</p>
+                <div className="mt-1 text-[11px] text-mute">{src}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-6 max-w-[860px] text-[14px] leading-relaxed text-ink-2">
+            The pattern is the same everywhere: <b>payment follows the progress certificate</b>, and the certificate is written by the people paid for progress.
+            Tracking campaigns like ICPC&apos;s CEPTI find the gaps, but months after the money has gone. FieldProof moves that check to <b>before</b> each payment.
+          </p>
         </div>
       </section>
 
       {/* ---------- how ---------- */}
-      <section id="how" className="mx-auto max-w-[1180px] px-8 py-16">
+      <section id="how" className="mx-auto max-w-[1180px] px-4 py-12 md:px-8 md:py-16">
         <div className="kicker">How it works</div>
-        <h2 className="mt-2 font-serif text-[32px] font-semibold tracking-tight">From the site to the payment decision</h2>
-        <div className="mt-8 grid gap-4 md:grid-cols-4">
+        <h2 className="mt-2 font-serif text-[26px] font-semibold tracking-tight md:text-[32px]">From the site to the payment decision</h2>
+        <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-4">
           {[["01", "Capture", "Photos, GPS and voice notes from the site. Works offline and syncs later. Every file is hashed when it arrives."],
-            ["02", "Detect", "Eight explainable rules plus AI photo and document checks: GPS mismatch, reused photos, progress gaps, payments ahead of evidence."],
+            ["02", "Detect", "Nine explainable rules plus AI photo and document checks: GPS mismatch, reused photos, progress gaps, stale inspections, payments ahead of evidence."],
             ["03", "Verify", "Independent reviewers decide what counts as verified. A contractor can never verify its own work."],
             ["04", "Gate & report", "The release gate recommends how much to pay against the verified work. Every report is tamper-evident and can be checked publicly by QR code."]].map(([n, h, t]) => (
             <div key={n} className="card p-5">
@@ -158,7 +170,10 @@ export default function Landing() {
             ["Payment release gate", "Each milestone gets release, partial or hold. Paying above the evidence needs a written reason, and that reason is audited."],
             ["Voice notes in local languages", "Field officers speak Hausa, Yoruba, Pidgin or English. The AI writes up a structured inspection draft for a person to confirm."],
             ["Tamper-evident by design", "Files are content-hashed and the audit trail is hash-chained. Anyone can check a report with its QR code."],
-            ["Built for the field", "Works offline on a phone, with queued submissions that are safe to retry. Satellite and street maps of the approved site."]].map(([h, t]) => (
+            ["Built for the field", "Works offline on a phone, with queued submissions that are safe to retry. Satellite and street maps of the approved site."],
+            ["The community as a sensor", "A QR sign at the site opens a public page: what was paid, what was built. Anyone can report what they see; independent monitors review it."],
+            ["Contractor track records", "Every inspection builds a record of how much of each contractor's claimed work was confirmed, so it follows the firm to its next contract."],
+            ["Inspections expire", "Sites change. Confidence in an inspection halves every 30 days; after 60 it no longer supports releasing unverified claims."]].map(([h, t]) => (
             <div key={h} className="border-l-2 border-claim pl-4">
               <div className="font-semibold">{h}</div>
               <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{t}</p>
@@ -167,13 +182,26 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ---------- impact ---------- */}
+      <section id="impact" className="border-t border-rule">
+        <div className="mx-auto max-w-[1180px] px-4 py-12 md:px-8 md:py-16">
+          <div className="kicker">Impact model · simulated</div>
+          <h2 className="mt-2 font-serif text-[26px] font-semibold tracking-tight md:text-[32px]">What changes if payment waits for evidence</h2>
+          <p className="mt-2 max-w-[760px] text-ink-2">
+            The same simulated portfolio, run twice: once paying on the contractor&apos;s certificate, once paying only for independently verified work.
+            Contractors, stalls and abandonments are identical; only the payment rule differs. The costs are shown next to the gains.
+          </p>
+          <div className="mt-8"><ImpactSection /></div>
+        </div>
+      </section>
+
       {/* ---------- roles ---------- */}
       <section id="roles" className="border-t border-rule bg-sheet">
-        <div className="mx-auto max-w-[1180px] px-8 py-16">
+        <div className="mx-auto max-w-[1180px] px-4 py-12 md:px-8 md:py-16">
           <div className="kicker">Try it</div>
-          <h2 className="mt-2 font-serif text-[32px] font-semibold tracking-tight">Step into any role, one click</h2>
+          <h2 className="mt-2 font-serif text-[26px] font-semibold tracking-tight md:text-[32px]">Step into any role, one click</h2>
           <p className="mt-2 max-w-[620px] text-ink-2">Each role sees only its own organisation&apos;s projects and can do only what its role allows. Separation of duties is enforced by the server.</p>
-          <div className="mt-8 grid gap-4 md:grid-cols-4">
+          <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-4">
             {ROLES.map((r) => (
               <button key={r.email} onClick={() => enter(r.email, r.to)} disabled={!!busy}
                 className="card group flex flex-col p-5 text-left transition hover:-translate-y-0.5 hover:border-ink-2 hover:shadow-md">
@@ -188,7 +216,7 @@ export default function Landing() {
       </section>
 
       <footer className="border-t border-rule">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 px-8 py-6 text-[12px] text-mute">
+        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 px-4 py-6 text-[12px] text-mute md:px-8">
           <Logo small />
           <span>The demonstration organisations, people, places and figures are fictional. Simulated data.</span>
           <Link href="/verify" className="underline">Verify a FieldProof report</Link>

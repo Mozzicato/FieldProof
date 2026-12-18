@@ -22,3 +22,7 @@ services:
         value: http://localhost:3000
       - key: GROQ_API_KEY
         sync: false
+      - key: FIELDPROOF_DEMO_RESET   # lets .demo accounts restore the seeded scenario from the app
+        value: "on"
+      - key: FIELDPROOF_PUBLIC_URL   # QR codes on reports and site signs point here
+        value: https://fieldproof-zeta.vercel.app

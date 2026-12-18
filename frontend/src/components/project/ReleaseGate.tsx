@@ -29,7 +29,7 @@ export default function ReleaseGate() {
   return (
     <Section title="Payment release gate" kicker="Evidence-backed payment recommendation">
       <div className="card overflow-hidden" data-tour="gate">
-        <div className="grid grid-cols-4 divide-x divide-rule border-b border-rule">
+        <div className="grid grid-cols-2 border-b border-rule md:grid-cols-4 md:divide-x md:divide-rule">
           <Stat label="Paid ahead of verified work" value={moneyShort(g.paid_ahead_of_verified, cur)} tone="text-critical"
             sub="disbursed − value of human-verified work" />
           <Stat label="Paid ahead of field observation" value={moneyShort(g.paid_ahead_of_observed, cur)} tone="text-high"
@@ -38,7 +38,7 @@ export default function ReleaseGate() {
             sub="claimed work that is human-verified and unpaid" />
           <Stat label="Claims on hold" value={moneyShort(g.held_claims, cur)} sub="claimed, unpaid and not yet evidence-backed" />
         </div>
-        <table className="w-full text-[13px]">
+        <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-[13px]">
           <thead className="bg-paper text-left text-[11px] uppercase tracking-wide text-mute">
             <tr>
               <th className="px-4 py-2 font-medium">Milestone</th>
@@ -80,7 +80,7 @@ export default function ReleaseGate() {
               </Fragment>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <p className="border-t border-rule px-4 py-2 text-[11.5px] text-mute">{g.note} Click a row for its blockers.</p>
       </div>
     </Section>

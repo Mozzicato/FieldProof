@@ -14,6 +14,7 @@ from .db import Base, SessionLocal, engine
 from .routes_core import router as core
 from .routes_evidence import router as evidence
 from .routes_intel import router as intel
+from .routes_public import router as public
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("fieldproof")
@@ -54,6 +55,7 @@ app.add_middleware(
 app.include_router(core)
 app.include_router(evidence)
 app.include_router(intel)
+app.include_router(public)
 
 
 @app.get("/api/health")

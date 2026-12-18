@@ -30,7 +30,7 @@ export function Milestones() {
         {p.state.milestones.map((m: any) => {
           const md = p.milestones.find((x: any) => x.id === m.id);
           return (
-            <div key={m.id} className="card grid grid-cols-[1.2fr_1fr_1fr] gap-6 p-4">
+            <div key={m.id} className="card grid gap-4 p-4 md:grid-cols-[1.2fr_1fr_1fr] md:gap-6">
               <div>
                 <div className="flex items-center gap-2"><span className="font-serif text-[16px] font-semibold">{m.seq}. {m.name}</span><Ref id={m.id} onClick={openRef} /></div>
                 <div className="mt-1 text-[12.5px] text-mute">{md?.completion_criteria}</div>
@@ -81,7 +81,7 @@ function MilestoneForm({ onDone }: { onDone: () => void }) {
     <form onSubmit={submit} className="space-y-3">
       <Field label="Name"><input className="field" value={f.name} onChange={set("name")} required /></Field>
       <Field label="Description"><textarea className="field" rows={2} value={f.description} onChange={set("description")} /></Field>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Due date"><input className="field" type="date" value={f.due_date} onChange={set("due_date")} /></Field>
         <Field label="Weight of scope (%)"><input className="field" type="number" value={f.weight_pct} onChange={set("weight_pct")} /></Field>
         <Field label="Scheduled payment"><input className="field" type="number" value={f.payment_amount} onChange={set("payment_amount")} /></Field>
@@ -113,7 +113,7 @@ export function Finance() {
         <button className="btn-ink" onClick={() => setMode("manual")}>+ Record</button>
       </div>}>
       <div className="card overflow-hidden">
-        <table className="w-full text-[13px]">
+        <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-[13px]">
           <thead className="bg-rule-2 text-left text-[11px] uppercase tracking-wider text-mute">
             <tr>{["ID", "Type", "Date", "Amount", "Milestone", "Reference", "Source", "Method"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
           </thead>
@@ -134,7 +134,7 @@ export function Finance() {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
         {!fin.length && <div className="p-6"><Empty>No financial records yet.</Empty></div>}
       </div>
 
@@ -286,7 +286,7 @@ function Extractor({ onDone }: { onDone: () => void }) {
           <div className="kicker">Extracted fields · {res.document_type}</div>
           <div className="divide-y divide-rule rounded-[3px] border border-rule">
             {res.fields.map((f: any, i: number) => (
-              <div key={i} className="grid grid-cols-[170px_1fr_1.4fr] gap-3 px-3 py-1.5">
+              <div key={i} className="grid gap-1 px-3 py-1.5 sm:grid-cols-[170px_1fr_1.4fr] sm:gap-3">
                 <span className="text-mute">{f.name}</span><b>{f.value}</b><span className="text-[11.5px] text-mute">p.{f.page}: “{f.quote}”</span>
               </div>
             ))}
@@ -333,7 +333,7 @@ export function EvidenceTab() {
       </div>}>
       <div className="card divide-y divide-rule">
         {rows.map((e) => (
-          <button key={e.id} onClick={() => openRef(e.id)} className="grid w-full grid-cols-[110px_170px_1fr_120px_130px_120px] items-center gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-paper">
+          <button key={e.id} onClick={() => openRef(e.id)} className="grid w-full items-center gap-1.5 px-4 md:grid-cols-[110px_170px_1fr_120px_130px_120px] md:gap-3 py-2.5 text-left text-[13px] hover:bg-paper">
             <span className="id">{e.id}</span>
             <Kind k={e.kind} />
             <span className="min-w-0"><span className="font-medium">{ms[e.milestone_id] || "Project-level"}</span><span className="block truncate text-[12px] text-mute">{e.description}</span></span>

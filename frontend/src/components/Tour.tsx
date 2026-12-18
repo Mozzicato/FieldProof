@@ -41,7 +41,7 @@ const save = (s: State | null) => (s ? localStorage.setItem(KEY, JSON.stringify(
 
 async function demoProject(): Promise<string> {
   const ps = await api<any[]>("/api/projects");
-  return (ps.find((p) => p.progress.reported_pct > p.progress.observed_pct) || ps[0])?.id;
+  return [...ps].sort((a, b) => (b.gate?.paid_ahead_of_verified || 0) - (a.gate?.paid_ahead_of_verified || 0))[0]?.id;
 }
 
 export default function Tour() {
@@ -106,7 +106,7 @@ export default function Tour() {
   const s = getSession();
   const needsSwitch = s && s.user.email !== step.as;
   return (
-    <div className="fixed bottom-5 right-5 z-50 w-[360px] overflow-hidden rounded-[4px] border border-ink/20 bg-sheet shadow-2xl">
+    <div className="fixed bottom-3 right-3 z-50 w-[calc(100vw-1.5rem)] max-w-[360px] md:bottom-5 md:right-5 overflow-hidden rounded-[4px] border border-ink/20 bg-sheet shadow-2xl">
       <div className="flex items-center justify-between bg-ink px-4 py-2 text-paper">
         <span className="text-[11px] font-semibold uppercase tracking-[.12em] text-claim">Guided tour · {st.step + 1} of {STEPS.length}</span>
         <div className="flex gap-3 text-[12px] text-paper/60">
