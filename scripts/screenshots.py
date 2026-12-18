@@ -54,6 +54,7 @@ with sync_playwright() as p:
     pg.get_by_text("Rural Primary Healthcare").first.click()
     pg.get_by_text("Payment release gate").first.wait_for(timeout=30000)
     shot(pg, "03-assurance-position", wait=2500)
+    pg.locator("[data-tour=position]").screenshot(path=str(OUT / "panel-verdict.png"))
     pg.locator("[data-tour=gate]").scroll_into_view_if_needed()
     shot(pg, "04-release-gate")
     pg.locator("[data-tour=gate]").screenshot(path=str(OUT / "panel-release-gate.png"))

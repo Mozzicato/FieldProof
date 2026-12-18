@@ -241,7 +241,7 @@ def main():
         filters.append(f"[{k + 1}:a]adelay={int(at * 1000)}:all=1[a{k}]")
         labels.append(f"[a{k}]")
         for off, sdur, text in segs:  # captions: short lines, timed by their share of the spoken text
-            lines = chunks(text)
+            lines = chunks(text.replace("A I", "AI").replace("Q R", "QR"))  # spelled out only for the voice
             total_chars = sum(len(x) for x in lines)
             t = at + off
             for line in lines:

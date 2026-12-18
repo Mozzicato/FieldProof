@@ -1,39 +1,175 @@
 1
-00:00:00,000 --> 00:00:15,576
-In Nigeria, eleven thousand, eight hundred and eighty-six federal projects were once found abandoned. The money usually isn't missing. Payment follows progress certificates, written by the people who get paid for progress. FieldProof changes that.
+00:00:00,000 --> 00:00:02,126
+For Nigeria, we know this story.
 
 2
-00:00:16,094 --> 00:00:22,286
-A funder signs in and sees the whole portfolio, ranked by money paid ahead of independently verified work.
+00:00:02,126 --> 00:00:03,455
+The signboard is up,
 
 3
-00:00:22,859 --> 00:00:40,955
-This is our simulated rural health centre. The contractor reports eighty percent complete. Independent monitors observed thirty-five. A person has verified twenty. Yet seventy million naira has already been paid. FieldProof never merges those three records.
+00:00:03,455 --> 00:00:04,718
+the money has gone,
 
 4
-00:00:41,531 --> 00:00:56,987
-The payment release gate turns that into a decision for every milestone. Forty-one and a half million naira has been paid ahead of verified work, and four milestones are on hold. Every blocker links to its evidence, and any override needs a written, audited reason.
+00:00:04,718 --> 00:00:06,778
+but the clinic is not finished.
 
 5
-00:00:57,578 --> 00:01:10,034
-The timeline shows almost three quarters of the contract paid before anyone independent visited. The forecast uses observed progress only, never claims. It says this clinic will be more than a year late.
+00:00:06,778 --> 00:00:11,030
+Over eleven thousand federal projects were once found abandoned,
 
 6
-00:01:10,609 --> 00:01:21,217
-Nine explainable rules, plus A I signals, flag inconsistencies to investigate. There is no fraud score. People decide what counts as verified.
+00:00:11,030 --> 00:00:15,549
+because we pay on certificates written by the same people collecting
 
 7
-00:01:21,719 --> 00:01:30,527
-Every site gets a Q R sign. Residents can report what they see, and a report only becomes evidence when an independent reviewer accepts it.
+00:00:15,549 --> 00:00:16,213
+the money.
 
 8
-00:01:31,109 --> 00:01:39,293
-This is the page behind the sign. Anyone can see what was paid and what was built, and report anonymously, in a few taps.
+00:00:16,213 --> 00:00:17,808
+FieldProof changes that.
 
 9
-00:01:39,797 --> 00:01:46,181
-Every inspection also feeds the contractor's track record, so the record follows the firm to its next contract.
+00:00:22,531 --> 00:00:25,918
+The funder sees every project with one clear call:
 
 10
-00:01:46,703 --> 00:02:02,255
-In our simulation of forty projects, paying on evidence cut money paid ahead of work by ninety-five percent, at the cost of about one month's wait for honest contractors. FieldProof. Prove what was promised. Verify what was delivered.
+00:00:25,918 --> 00:00:27,883
+hold, check, or ready to pay.
+
+11
+00:00:30,312 --> 00:00:33,355
+Take this health centre in Tudun Alheri.
+
+12
+00:00:33,355 --> 00:00:35,714
+Simulated data, familiar story.
+
+13
+00:00:35,714 --> 00:00:38,986
+The contractor says eighty percent is done.
+
+14
+00:00:38,986 --> 00:00:41,268
+The inspector saw thirty-five.
+
+15
+00:00:41,268 --> 00:00:46,137
+Only twenty is verified, yet seventy million naira has gone out.
+
+16
+00:00:46,137 --> 00:00:48,420
+So FieldProof says it plainly:
+
+17
+00:00:48,420 --> 00:00:52,224
+hold further payment, and here is what to do next.
+
+18
+00:00:52,640 --> 00:00:56,813
+Forty-one and a half million naira has been paid for work nobody
+
+19
+00:00:56,813 --> 00:00:58,508
+independent has confirmed,
+
+20
+00:00:58,508 --> 00:01:01,376
+so four payments are on hold. To pay anyway,
+
+21
+00:01:01,376 --> 00:01:03,463
+an official must write a reason,
+
+22
+00:01:03,463 --> 00:01:05,288
+and it is recorded for good.
+
+23
+00:01:05,734 --> 00:01:10,085
+Almost three quarters of the money was paid before any independent
+
+24
+00:01:10,085 --> 00:01:11,074
+person visited.
+
+25
+00:01:11,074 --> 00:01:13,183
+By what inspectors actually saw,
+
+26
+00:01:13,183 --> 00:01:15,886
+this clinic will finish over a year late.
+
+27
+00:01:18,593 --> 00:01:19,133
+Simple,
+
+28
+00:01:19,133 --> 00:01:23,530
+explainable rules and AI flag where the records disagree,
+
+29
+00:01:23,530 --> 00:01:28,313
+like a roof photo copied from another project. No fraud score.
+
+30
+00:01:28,313 --> 00:01:29,393
+People decide.
+
+31
+00:01:32,328 --> 00:01:37,296
+Every site gets a QR sign, so anybody nearby can report what they see.
+
+32
+00:01:37,646 --> 00:01:42,329
+Dem say di clinic don almost finish, but na only wall dey.
+
+33
+00:01:42,329 --> 00:01:46,286
+No roof, and builders never come for three weeks.
+
+34
+00:01:46,636 --> 00:01:51,100
+It counts as evidence only when an independent reviewer accepts it.
+
+35
+00:01:53,015 --> 00:01:54,167
+Behind the sign,
+
+36
+00:01:54,167 --> 00:01:58,703
+anybody can see what was paid and what was built, on any phone.
+
+37
+00:02:00,343 --> 00:02:03,932
+And every inspection builds the contractor's track record,
+
+38
+00:02:03,932 --> 00:02:06,655
+which follows the firm to its next contract.
+
+39
+00:02:09,093 --> 00:02:11,784
+In our simulation of forty projects,
+
+40
+00:02:11,784 --> 00:02:16,418
+paying on evidence cut money paid ahead of work by ninety-five
+
+41
+00:02:16,418 --> 00:02:17,016
+percent,
+
+42
+00:02:17,016 --> 00:02:20,380
+for about one month's extra wait. FieldProof.
+
+43
+00:02:20,380 --> 00:02:22,174
+Prove what was promised.
+
+44
+00:02:22,174 --> 00:02:24,117
+Verify what was delivered.

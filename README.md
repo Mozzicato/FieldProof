@@ -12,7 +12,7 @@ It then holds payment until the evidence supports it.
 | **Public site page** (what the QR sign at a site opens) | https://fieldproof-zeta.vercel.app/p/FP-2026-0002 |
 | **API** | https://fieldproof-api-n6zo.onrender.com/docs (free plan: the first request after a while can take ~50 s) |
 | **Pitch deck** | [docs/FieldProof_pitch_deck.pdf](docs/FieldProof_pitch_deck.pdf) |
-| **2-minute demo video** | [docs/FieldProof_demo.mp4](docs/FieldProof_demo.mp4) (narrated; subtitles in [.srt](docs/FieldProof_demo.srt)) |
+| **Demo video (2½ min)** | [docs/FieldProof_demo.mp4](docs/FieldProof_demo.mp4): Nigerian English narration, a resident's report in Pidgin, captions ([.srt](docs/FieldProof_demo.srt)) |
 | **Product requirements** | [prd.md](prd.md) |
 
 > Every organisation, person, place and figure in the demo is **fictional and labelled as simulated data**: in the UI,
