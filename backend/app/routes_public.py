@@ -419,16 +419,52 @@ def reset_demo(actor: Actor = Depends(current_actor), db: Session = Depends(get_
     """Restore the seeded demonstration data, so visitors can try anything. Only on servers with FIELDPROOF_DEMO_RESET=on,
     and only for the fictional .demo accounts."""
     global _last_reset
-    if os.environ.get("FIELDPROOF_DEMO_RESET", "").lower() not in ("on", "1", "true"):
+    if not demo_enabled():
         raise HTTPException(403, "Demo reset is not enabled on this server")
     if not actor.user.email.endswith(".demo"):
         raise HTTPException(403, "Only demonstration accounts can reset the demo")
     db.close()  # release this request's connection before the tables are dropped
-    if not _reset_lock.acquire(blocking=False):
+    if time.time() - _last_reset < 60:
+        raise HTTPException(429, "The demo was reset less than a minute ago")
+    if not restore_demo():
         raise HTTPException(409, "A reset is already running")
+    return {"ok": True, "message": "Demo data restored. Sign in again."}
+
+
+def demo_enabled() -> bool:
+    return os.environ.get("FIELDPROOF_DEMO_RESET", "").lower() in ("on", "1", "true")
+
+
+# Shared demo hygiene: several judges/visitors use one live demo. Once someone has changed data and the API has then
+# been idle for FIELDPROOF_DEMO_IDLE_MINUTES (default 20), the seeded demo is restored, so the next visitor sees the
+# story as published. Keep-alive health pings don't count as activity.
+_demo_state = {"dirty": False, "last_activity": time.time()}
+
+
+def note_activity(changed: bool):
+    _demo_state["last_activity"] = time.time()
+    if changed:
+        _demo_state["dirty"] = True
+
+
+def autoreset_loop():
+    idle = float(os.environ.get("FIELDPROOF_DEMO_IDLE_MINUTES", "20")) * 60
+    while True:
+        time.sleep(60)
+        try:
+            if _demo_state["dirty"] and time.time() - _demo_state["last_activity"] > idle:
+                log.info("demo idle with changes; restoring the seeded demo")
+                restore_demo()
+        except Exception:  # noqa: BLE001 - never let the watcher die
+            log.exception("automatic demo reset failed")
+
+
+def restore_demo() -> bool:
+    """Drop and reseed the demo database. Returns False if a reset is already running."""
+    global _last_reset
+    if not _reset_lock.acquire(blocking=False):
+        return False
     try:
-        if time.time() - _last_reset < 60:
-            raise HTTPException(429, "The demo was reset less than a minute ago")
         from .routes_ops import _scan_lock  # don't drop tables under a running verdict scan
         with _scan_lock:
             engine.dispose()
@@ -442,7 +478,8 @@ def reset_demo(actor: Actor = Depends(current_actor), db: Session = Depends(get_
             log.error("demo reseed failed: %s", r.stderr[-2000:])
             raise HTTPException(500, "Reseeding failed; see server logs")
         _last_reset = time.time()
-        return {"ok": True, "message": "Demo data restored. Sign in again."}
+        _demo_state["dirty"] = False
+        return True
     finally:
         _reset_lock.release()
 

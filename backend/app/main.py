@@ -16,7 +16,7 @@ from .routes_evidence import router as evidence
 from .routes_intel import router as intel
 from .routes_ops import router as ops
 from .routes_ops import schedule_scan
-from .routes_public import router as public
+from .routes_public import router as public, autoreset_loop, demo_enabled, note_activity
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("fieldproof")
@@ -42,6 +42,9 @@ async def lifespan(_app: FastAPI):
         every = int(os.environ.get("FIELDPROOF_KEEPALIVE_SECONDS", "600"))
         threading.Thread(target=_keepalive, args=(base.rstrip("/") + "/api/health", every, stop), daemon=True).start()
         log.info("keep-alive enabled: pinging %s every %ss", base, every)
+    if demo_enabled() and os.environ.get("FIELDPROOF_DEMO_AUTORESET", "on").lower() != "off":
+        threading.Thread(target=autoreset_loop, daemon=True).start()
+        log.info("demo auto-reset enabled after idle time with changes")
     yield
     stop.set()
 
@@ -66,9 +69,13 @@ app.include_router(ops)
 async def watch_verdicts(request, call_next):
     """After any successful change, re-check project verdicts in the background and raise alerts on a change."""
     resp = await call_next(request)
-    if request.method in ("POST", "PUT", "PATCH", "DELETE") and resp.status_code < 400 and request.url.path.startswith("/api/") \
-            and not request.url.path.startswith(("/api/demo/reset", "/api/auth/", "/api/alerts")):
-        schedule_scan()
+    path = request.url.path
+    if path.startswith("/api/") and path != "/api/health":  # keep-alive pings are not visitors
+        changed = request.method in ("POST", "PUT", "PATCH", "DELETE") and resp.status_code < 400 \
+            and not path.startswith(("/api/demo/reset", "/api/auth/", "/api/alerts", "/api/public/reports/check"))
+        note_activity(changed)
+        if changed:
+            schedule_scan()
     return resp
 
 

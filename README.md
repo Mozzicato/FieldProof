@@ -1,6 +1,20 @@
 # FieldProof
 
+[![Tests](https://github.com/Mozzicato/FieldProof/actions/workflows/tests.yml/badge.svg)](https://github.com/Mozzicato/FieldProof/actions/workflows/tests.yml)
+
 **Prove what was promised. Verify what was delivered.**
+
+> ### For judges: see it in 60 seconds
+> 1. Open **https://fieldproof-zeta.vercel.app** and click **Take the 3-minute guided tour**, or **Explore as any role** (no sign-up).
+>    On the sign-in page, one click on a demo account signs you in (password `fieldproof-demo`).
+> 2. **Portfolio:** each project has one call. The healthcare centre says **Hold further payment**: ₦70m paid, 35% built.
+> 3. Open it: the verdict, the next steps, the release gate and the **Payment memo to sign (PDF)**.
+> 4. **Community** tab: a resident's WhatsApp report in Pidgin. Then open the
+>    [public site page](https://fieldproof-zeta.vercel.app/p/FP-2026-0002) on your phone and switch to Hausa, Yorùbá, Igbo or Pidgin.
+> 5. **Alerts** in the sidebar, and **FP-2026-0005**: a real health centre loaded from published reports.
+>
+> The first request can take about 50 seconds if the free server was asleep. The shared demo restores itself after
+> 20 idle minutes, and **Reset demo data** in the sidebar does it immediately.
 
 FieldProof is a delivery-assurance platform for public and donor-funded projects. It keeps three records for every
 milestone apart: **what the contractor reported**, **what independent monitors observed** and **what a person verified**.
@@ -16,7 +30,8 @@ It then holds payment until the evidence supports it.
 | **Product requirements** | [prd.md](prd.md) |
 
 > Every organisation, person, place and figure in the demo is **fictional and labelled as simulated data**: in the UI,
-> the PDF reports, the site signs and the public pages.
+> the PDF reports, the site signs and the public pages. The one exception is FP-2026-0005, a real project, which is
+> labelled *from the public record*, cites its sources and is not treated as verified.
 
 ![Landing page](docs/screenshots/01-landing.png)
 
