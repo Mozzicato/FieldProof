@@ -208,9 +208,48 @@ def ass_time(t: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def srt_time(t: float) -> str:
-    ms = int(round(t * 1000))
-    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+# Spotlight: an orange outline (and a light dim around it) on whatever the narrator is talking about.
+# Args: [scope selector, text, up ("^N" = N parents, or a selector for closest()), scroll block, scroll?]
+SPOT_JS = r"""
+([scope, text, up, block, scroll]) => {
+  const root = scope ? document.querySelector(scope) : document.body;
+  if (!root) return false;
+  let el = root;
+  if (text) {
+    el = null;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n, first = null;
+    while ((n = w.nextNode())) {
+      if (!n.textContent.includes(text) || !n.parentElement) continue;
+      const r = n.parentElement.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) { el = n.parentElement; break; }
+      first = first || n.parentElement;
+    }
+    el = el || first;
+  }
+  if (!el) return false;
+  if (up && up.startsWith("^")) { for (let i = 0; i < +up.slice(1) && el.parentElement; i++) el = el.parentElement; }
+  else if (up) el = el.closest(up) || el;
+  if (scroll) el.scrollIntoView({behavior: "smooth", block: block || "center"});
+  let box = document.getElementById("__fp_spot");
+  if (!box) {
+    box = document.createElement("div"); box.id = "__fp_spot";
+    box.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;border:3px solid #e8590c;border-radius:8px;" +
+      "box-shadow:0 0 0 9999px rgba(15,23,32,.18),0 0 16px rgba(232,89,12,.5);transition:opacity .25s;opacity:0";
+    document.body.appendChild(box);
+    const tick = () => {
+      const t = window.__fpSpotEl;
+      if (t && t.isConnected) { const r = t.getBoundingClientRect();
+        box.style.left = (r.left - 6) + "px"; box.style.top = (r.top - 6) + "px";
+        box.style.width = (r.width + 12) + "px"; box.style.height = (r.height + 12) + "px"; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  window.__fpSpotEl = el; box.style.opacity = "1";
+  return true;
+}
+"""
 
 
 def main():
@@ -237,158 +276,265 @@ def main():
         print(f"voice {name}: {clips[-1][3]:.1f}s")
 
     starts: dict[str, float] = {}
+    clipmap = {c[0]: c for c in clips}
     with sync_playwright() as p:
         # FIELDPROOF_HOST_MAP="MAP host ip": pin a host to a reachable edge IP when the local network drops some.
         hm = os.environ.get("FIELDPROOF_HOST_MAP")
         b = p.chromium.launch(channel="msedge", args=[f"--host-resolver-rules={hm}"] if hm else [])
         ctx = b.new_context(viewport={"width": W, "height": H}, record_video_dir=str(work), record_video_size={"width": W, "height": H})
+        # Sign in off camera (this page's recording is discarded), so the sign-in form never appears in the video.
+        pre = ctx.new_page()
+        pre.goto(WEB + "/login")
+        pre.fill("input[type=email]", "amaka@northbridge.demo")
+        pre.fill("input[type=password]", "fieldproof-demo")
+        pre.click("button:has-text('Sign in')")
+        pre.wait_for_url("**/dashboard")
+        pre.get_by_text("Rural Primary Healthcare").first.wait_for(timeout=60000)
+        hc = pre.locator("a:has-text('Rural Primary Healthcare')").first.get_attribute("href")
+        real = pre.locator("a:has-text('Kaida Sabo')").first.get_attribute("href")
+        pre.close()
+
         pg = ctx.new_page()
         t0 = time.monotonic()
-        state = {"i": 0}
+        state = {"i": 0, "cur": ""}
+
+        def now():
+            return time.monotonic() - t0
 
         def hold():
             """Stay on the current page until its narration has finished."""
-            if state["i"]:
-                prev = clips[state["i"] - 1]
-                end = starts[prev[0]] + prev[3] + 0.4
-                while time.monotonic() - t0 < end:
-                    pg.wait_for_timeout(100)
+            if state["cur"]:
+                c = clipmap[state["cur"]]
+                while now() < starts[c[0]] + c[3] + 0.4:
+                    pg.wait_for_timeout(80)
 
         def scene(name):
-            """Mark the start of this scene's narration (after the previous one has ended)."""
+            """Start this scene's narration (after the previous one has ended)."""
             hold()
-            starts[name] = time.monotonic() - t0
-            state["i"] += 1
+            starts[name] = now()
+            state["cur"] = name
 
-        pg.goto(WEB + "/")
+        def cue(phrase, early=0.4):
+            """Wait until the narrator reaches this phrase (estimated from its position in the spoken text)."""
+            c = clipmap[state["cur"]]
+            for off, dur, text in c[1]:
+                k = text.find(phrase)
+                if k >= 0:
+                    target = starts[c[0]] + off + dur * k / len(text) - early
+                    break
+            else:
+                raise SystemExit(f"cue not in narration: {phrase}")
+            while now() < target:
+                pg.wait_for_timeout(50)
+
+        def go(url):
+            """Navigate, retrying when the network drops the connection (the wait is cut from the video)."""
+            for attempt in range(4):
+                try:
+                    pg.goto(url, timeout=45000, wait_until="domcontentloaded")
+                    return
+                except Exception as e:  # noqa: BLE001
+                    print(f"  retry {attempt + 1} for {url}: {str(e).splitlines()[0][:80]}")
+                    pg.wait_for_timeout(2000)
+            raise SystemExit(f"could not load {url}")
+
+        def spot(text=None, scope=None, up=None, block="center", scroll=True):
+            if not pg.evaluate(SPOT_JS, [scope, text, up, block, scroll]):
+                print("  ! spotlight target not found:", scope, text)
+
+        def unspot():
+            pg.evaluate("() => { const b = document.getElementById('__fp_spot'); if (b) b.style.opacity = '0'; window.__fpSpotEl = null; }")
+
+        # 1. Landing: the problem, in Nigeria's numbers
+        go(WEB + "/")
         pg.get_by_text("Paid ahead of verified").first.wait_for(timeout=60000)
-        pg.wait_for_timeout(800)
-        lead = time.monotonic() - t0  # blank frames before the page appears; trimmed off later
-        scene("landing")
-        pg.wait_for_timeout(5000)
-        glide(pg, 520, steps=40, pause=60)
+        pg.wait_for_timeout(600)
         ref = pg.locator("a[href^='/p/']").first.get_attribute("href")
+        scene("landing")
+        cue("the money has gone")
+        spot(None, scope="h1", scroll=False)
+        cue("Over eleven thousand")
+        spot("federal projects found abandoned", up="^1")
+        cue("because we pay on certificates")
+        spot("payment follows the progress certificate", up="p")
+        cue("FieldProof changes that")
+        spot("From the site to the payment decision", block="start")
 
+        # 2. Portfolio: one call per project
         hold()
-        pg.goto(WEB + "/login")
-        pg.fill("input[type=email]", "amaka@northbridge.demo")
-        pg.fill("input[type=password]", "fieldproof-demo")
-        pg.click("button:has-text('Sign in')")
-        pg.wait_for_url("**/dashboard")
-        pg.get_by_text("Rural Primary Healthcare").first.wait_for(timeout=30000)
+        go(WEB + "/dashboard")
+        pg.get_by_text("Rural Primary Healthcare").first.wait_for(timeout=60000)
+        pg.wait_for_timeout(300)
         scene("portfolio")
-        pg.wait_for_timeout(4000)
+        cue("one clear call")
+        spot("Hold further payment")
+        cue("check, or ready")
+        spot("Check before paying")
+        cue("ready to pay")
+        spot("Evidence supports payments")
 
+        # 3. Alerts
         hold()
-        pg.goto(WEB + "/alerts")
-        pg.get_by_text("Hold further payment").first.wait_for(timeout=30000)
+        go(WEB + "/alerts")
+        pg.get_by_text("Hold further payment").first.wait_for(timeout=60000)
         scene("alerts")
-        pg.wait_for_timeout(2500)
-        hold()
-        pg.goto(WEB + "/dashboard")
-        pg.get_by_text("Rural Primary Healthcare").first.wait_for(timeout=30000)
+        spot("has been paid for work nobody independent", up=".card")
+        cue("in the app, by email")
+        spot("Delivered by", up=".card")
 
+        # 4. The health centre: verdict
         hold()
-        pg.get_by_text("Rural Primary Healthcare").first.click()
-        pg.get_by_text("Payment release gate").first.wait_for(timeout=30000)
+        go(WEB + hc)
+        pg.get_by_text("Payment release gate").first.wait_for(timeout=60000)
+        pg.wait_for_timeout(300)
         scene("overview")
-        base = pg.url.split("?")[0]
-        pg.wait_for_timeout(6000)
-        glide(pg, 260)
+        spot("Construction of a Rural Primary", up="h1", block="start")
+        cue("The contractor says")
+        spot("Contractor says", scope="[data-tour=position]", up="^1")
+        cue("The inspector saw")
+        spot("Inspector saw", scope="[data-tour=position]", up="^1")
+        cue("Only twenty")
+        spot("Verified", scope="[data-tour=position]", up="^1")
+        cue("seventy million naira")
+        spot("PAID", scope="[data-tour=position]")
+        cue("hold further payment")
+        spot("Hold further payment", scope="[data-tour=position]")
+        cue("here is what to do next")
+        spot("What to do next", scope="[data-tour=position]", up="^1")
 
+        # 5. Release gate
         scene("gate")
-        smooth_to(pg, "[data-tour=gate]")
-        pg.wait_for_timeout(9000)
+        spot("Paid ahead of verified work", scope="[data-tour=gate]", up="^1")
+        cue("so four payments")
+        spot(None, scope="[data-tour=gate] table")
+        cue("To pay anyway")
+        spot("A recommendation for a person", scope="[data-tour=gate]")
 
+        # 6. Payment memo
         scene("memo")
-        pg.evaluate("window.scrollTo({top: 0, behavior: 'smooth'})")
-        pg.wait_for_timeout(900)
-        memo = pg.locator("[data-tour=memo]").first
-        if memo.count():
-            memo.hover()
-        pg.wait_for_timeout(3000)
-        pg.locator("[data-tour=timeline]").scroll_into_view_if_needed()
+        spot(None, scope="[data-tour=memo]")
 
+        # 7. Timeline
         scene("timeline")
-        smooth_to(pg, "[data-tour=timeline]")
-        pg.wait_for_timeout(1500)
-        svg = pg.locator("[data-tour=timeline] svg").first
-        box = svg.bounding_box()
-        if box:
-            for k in range(36):
-                pg.mouse.move(box["x"] + box["width"] * (0.15 + 0.6 * k / 35), box["y"] + box["height"] / 2)
-                pg.wait_for_timeout(110)
+        spot("of the contract was paid before the first independent", scope="[data-tour=timeline]")
+        cue("By what inspectors actually saw")
+        spot("days late", scope="[data-tour=timeline]", up="^2")
 
+        # 8. Discrepancies
         hold()
-        pg.goto(base + "?tab=discrepancies")
-        pg.locator("[data-tour=discrepancies]").wait_for()
+        go(WEB + hc + "?tab=discrepancies")
+        pg.locator("[data-tour=discrepancies]").wait_for(timeout=60000)
+        pg.get_by_text("Image in").first.wait_for(timeout=60000)
         scene("discrepancies")
-        pg.wait_for_timeout(4000)
-        glide(pg, 300)
+        spot("Project reported", scope="[data-tour=discrepancies]", up="button")
+        cue("like a roof photo")
+        spot("Image in", scope="[data-tour=discrepancies]", up="button")
+        cue("No fraud score")
+        spot("not findings of misconduct", scope="[data-tour=discrepancies]", block="start")
 
+        # 9. Community: QR sign, a resident's report, WhatsApp, review
         hold()
-        pg.goto(base + "?tab=community")
+        go(WEB + hc + "?tab=community")
         pg.get_by_text("Download QR site sign").wait_for(timeout=60000)
         pg.get_by_text("Accept as evidence").first.wait_for(timeout=60000)
         scene("community")
-        pg.wait_for_timeout(4500)
-        glide(pg, 340)
+        spot("Download QR site sign")
+        cue("Dem say di clinic")
+        spot("No builders have come", up=".card")
+        cue("No smartphone?")
+        spot("Today one lorry", up=".card")
+        cue("by WhatsApp or SMS")
+        spot(None, scope="[data-tour=phone]")
+        cue("It counts as evidence only")
+        spot("Accept as evidence")
 
+        # 10. Public page in five languages
         hold()
-        pg.goto(WEB + ref)
+        go(WEB + ref)
         pg.get_by_text("Report what you see").wait_for(timeout=60000)
         scene("public")
-        pg.wait_for_timeout(3000)
-        for lang in ("Hausa", "Yorùbá", "Pidgin"):
-            pg.get_by_text(lang, exact=True).first.click()
-            pg.wait_for_timeout(1700)
+        cue("what was paid")
+        spot(None, scope="main .card, main > div > div")
+        cue("what was built")
+        spot(None, scope="main section.card")
+        cue("in English")
+        spot(None, scope="[role=group]")
+        for spoken, label in (("Hausa", "Hausa"), ("Yoruba", "Yorùbá"), ("Igbo", "Igbo"), ("or Pidgin", "Pidgin")):
+            cue(spoken, early=0.1)
+            pg.locator("[role=group] button", has_text=label).first.click()
+            spot(None, scope="[role=group]", scroll=False)
 
+        # 11. A real project
         hold()
-        pg.goto(WEB + "/dashboard")
-        pg.get_by_text("Kaida Sabo").first.wait_for(timeout=30000)
-        pg.get_by_text("Kaida Sabo").first.click()
-        pg.get_by_text("Published sources").first.wait_for(timeout=30000)
+        go(WEB + real)
+        pg.get_by_text("Published sources").first.wait_for(timeout=60000)
+        pg.wait_for_timeout(300)
         scene("real")
-        pg.wait_for_timeout(3500)
-        smooth_to(pg, "[data-tour=sources]")
+        cue("Here is a real")
+        spot("Real project", block="start")
+        cue("loaded from published reports")
+        spot("2024-09", scope="[data-tour=sources]", up=".card")
+        cue("waiting for its first")
+        spot("Awaiting first inspection", block="start")
 
+        # 12. Contractor records
         hold()
-        pg.goto(WEB + "/contractors")
+        go(WEB + "/contractors")
         pg.get_by_text("Gombe Civil Works").wait_for(timeout=60000)
         scene("contractors")
-        pg.wait_for_timeout(3000)
-        glide(pg, 400)
+        spot("Sahel BuildWorks", up=".card", block="start")
+        cue("which follows the firm")
+        spot("Rehabilitation of Two-Classroom", scope="main", up="^1")
 
+        # 13. Impact model
         hold()
-        pg.goto(WEB + "/#impact")
+        go(WEB + "/#impact")
         pg.get_by_text("Return on inspection").wait_for(timeout=180000)
         smooth_to(pg, "#impact")
-        pg.wait_for_timeout(700)
+        pg.wait_for_timeout(900)
         scene("impact")
-        pg.wait_for_timeout(500)
-        scene("_end")
-        pg.wait_for_timeout(1200)
+        spot("random worlds", scope="#impact", up="table", block="start")
+        cue("cut money paid ahead")
+        spot("Money paid ahead of physical work, on average", scope="#impact", up="tr", scroll=False)
+        cue("one month's extra wait")
+        spot("Extra wait for an honest", scope="#impact", up="tr", scroll=False)
+        cue("FieldProof. Prove")
+        unspot()
+        hold()
+        pg.wait_for_timeout(800)
+        end_at = now()
         video = pg.video.path()
         ctx.close()
         b.close()
 
-    # Narration placed at each scene's start, shifted so the trimmed video starts at the landing page.
+    # Keep each scene from its start to the end of its narration (or the next scene); cut the loading in between.
+    order = [c[0] for c in clips]
+    keep = []
+    for k, name in enumerate(order):
+        a = max(0.0, starts[name] - 0.25)
+        nxt = starts[order[k + 1]] - 0.25 if k + 1 < len(order) else end_at
+        e = min(nxt, starts[name] + clipmap[name][3] + 0.6) if k + 1 < len(order) else end_at
+        keep.append((name, a, e))
+    vf, pos, at = [], 0.0, {}
+    for k, (name, a, e) in enumerate(keep):
+        vf.append(f"[0:v]trim=start={a:.3f}:end={e:.3f},setpts=PTS-STARTPTS[v{k}]")
+        at[name] = pos + (starts[name] - a)
+        pos += e - a
+    total = pos
+    vf.append("".join(f"[v{k}]" for k in range(len(keep))) + f"concat=n={len(keep)}:v=1:a=0,subtitles=subs.ass[vout]")
+
     inputs, filters, labels, cues = [], [], [], []
     for k, (name, segs, audio, dur) in enumerate(clips):
-        at = starts[name] - lead
         inputs += ["-i", str(audio)]
-        filters.append(f"[{k + 1}:a]adelay={int(at * 1000)}:all=1[a{k}]")
+        filters.append(f"[{k + 1}:a]adelay={int(at[name] * 1000)}:all=1[a{k}]")
         labels.append(f"[a{k}]")
         for off, sdur, text in segs:  # captions: short lines, timed by their share of the spoken text
             lines = chunks(text.replace("A I", "AI").replace("Q R", "QR"))  # spelled out only for the voice
             total_chars = sum(len(x) for x in lines)
-            t = at + off
+            t = at[name] + off
             for line in lines:
                 d = sdur * len(line) / total_chars
                 cues.append((t, t + d, line)); t += d
-    total = starts["_end"] - lead + 1.0
-    srt = [f"{i + 1}\n{srt_time(a)} --> {srt_time(b)}\n{x}\n" for i, (a, b, x) in enumerate(cues)]
-    (ROOT / "docs" / "FieldProof_demo.srt").write_text("\n".join(srt), encoding="utf-8")
     ass = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "",
            "[V4+ Styles]",
            "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
@@ -397,8 +543,8 @@ def main():
     ass += [f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Cap,{x}" for a, b, x in cues]
     (work / "subs.ass").write_text("\n".join(ass), encoding="utf-8")
     mix = ";".join(filters) + f";{''.join(labels)}amix=inputs={len(clips)}:normalize=0,apad[aout]"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{lead:.2f}", "-i", str(video), *inputs,
-                    "-filter_complex", f"[0:v]subtitles=subs.ass[vout];{mix}",
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), *inputs,
+                    "-filter_complex", ";".join(vf) + ";" + mix,
                     "-map", "[vout]", "-map", "[aout]", "-t", f"{total:.2f}",
                     "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30",
                     "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(OUT)], check=True, cwd=work)
