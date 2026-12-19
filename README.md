@@ -26,7 +26,7 @@ It then holds payment until the evidence supports it.
 | **Public site page** (what the QR sign at a site opens) | https://fieldproof-zeta.vercel.app/p/FP-2026-0002 |
 | **API** | https://fieldproof-api-n6zo.onrender.com/docs (free plan: the first request after a while can take ~50 s) |
 | **Pitch deck** | [docs/FieldProof_pitch_deck.pdf](docs/FieldProof_pitch_deck.pdf) |
-| **Demo video (3 min)** | [docs/FieldProof_demo.mp4](docs/FieldProof_demo.mp4): ElevenLabs narration, a resident's report in Pidgin, alerts, the payment memo, WhatsApp reports, five languages and a real project, with captions |
+| **Demo video (2 min)** | [docs/FieldProof_demo_2min.mp4](docs/FieldProof_demo_2min.mp4), or the [full 2½-minute version](docs/FieldProof_demo.mp4): narrated walkthrough with the verdict, alerts, payment memo, a WhatsApp report in Pidgin, five languages and a real project |
 | **Product requirements** | [prd.md](prd.md) |
 
 > Every organisation, person, place and figure in the demo is **fictional and labelled as simulated data**: in the UI,
@@ -279,7 +279,7 @@ Full interactive docs are at `/docs`.
 - **Frontend on Vercel:** root `frontend`, with `NEXT_PUBLIC_API_URL` set to the Render URL.
 - **Screenshots:** `uv run --with playwright python scripts/screenshots.py` against a running app.
 - **Pitch deck:** `uv run --with playwright python scripts/render_deck.py` renders `docs/deck/deck.html` to the PDF (run the screenshots first).
-- **Demo video:** `uv run --with playwright --with edge-tts python scripts/make_demo_video.py [web_url]` records the walkthrough, adds a voiceover (ElevenLabs when `ELEVENLABS_API_KEY` is set, otherwise Microsoft en-NG voices; clips are cached) and writes the MP4 with burned-in captions, with a spotlight on what is being described. Needs ffmpeg.
+- **Demo video:** `uv run --with playwright --with edge-tts python scripts/make_demo_video.py [web_url]` records the walkthrough (`FIELDPROOF_VIDEO=short` for the 2-minute cut), adds a voiceover (ElevenLabs when `ELEVENLABS_API_KEY` is set, otherwise Microsoft en-NG voices; clips are cached) and writes the MP4 with burned-in captions, with a spotlight on what is being described. Needs ffmpeg.
 
 ## Team
 

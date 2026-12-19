@@ -62,6 +62,21 @@ SCENES = [
                     "for about one month's extra wait. FieldProof. Prove what was promised. Verify what was delivered.")]),
 ]
 
+# The 2-minute cut (FIELDPROOF_VIDEO=short) for platforms with a length limit: shorter lines, no timeline or contractor scenes.
+_SHORT = {
+    "landing": [(N, "In Nigeria, the money goes out, but the clinic is never finished, because we pay on certificates "
+                    "written by the people collecting the money. FieldProof changes that.")],
+    "overview": [(N, "Take this simulated health centre. The contractor says eighty percent is done. Inspectors saw thirty-five. "
+                     "Only twenty is verified, yet seventy million naira is gone. So FieldProof says: hold further payment.")],
+    "community": [(N, "Anyone near the site can report what they see, through the Q R sign,"),
+                  (R, "Dem say di clinic don almost finish, but na only wall dey. No roof, and builders never come for three weeks."),
+                  (N, "or by WhatsApp and SMS. A report counts only when an independent reviewer accepts it.")],
+}
+SHORT = os.environ.get("FIELDPROOF_VIDEO", "").lower() == "short"
+if SHORT:
+    SCENES = [(n, _SHORT.get(n, parts)) for n, parts in SCENES if n not in ("timeline", "contractors")]
+    OUT = ROOT / "docs" / "FieldProof_demo_2min.mp4"
+
 
 def _eleven_key() -> str:
     key = os.environ.get("ELEVENLABS_API_KEY", "")
@@ -314,16 +329,21 @@ def main():
             starts[name] = now()
             state["cur"] = name
 
-        def cue(phrase, early=0.4):
-            """Wait until the narrator reaches this phrase (estimated from its position in the spoken text)."""
+        def cue(*phrases, early=0.4):
+            """Wait until the narrator reaches this phrase (the first one present in this cut's narration),
+            estimated from its position in the spoken text."""
             c = clipmap[state["cur"]]
-            for off, dur, text in c[1]:
-                k = text.find(phrase)
-                if k >= 0:
-                    target = starts[c[0]] + off + dur * k / len(text) - early
+            target = None
+            for phrase in phrases:
+                for off, dur, text in c[1]:
+                    k = text.find(phrase)
+                    if k >= 0:
+                        target = starts[c[0]] + off + dur * k / len(text) - early
+                        break
+                if target is not None:
                     break
-            else:
-                raise SystemExit(f"cue not in narration: {phrase}")
+            if target is None:
+                raise SystemExit(f"cue not in narration: {phrases}")
             while now() < target:
                 pg.wait_for_timeout(50)
 
@@ -351,10 +371,11 @@ def main():
         pg.wait_for_timeout(600)
         ref = pg.locator("a[href^='/p/']").first.get_attribute("href")
         scene("landing")
-        cue("the money has gone")
+        cue("the money has gone", "the money goes out")
         spot(None, scope="h1", scroll=False)
-        cue("Over eleven thousand")
-        spot("federal projects found abandoned", up="^1")
+        if "Over eleven thousand" in str(clipmap["landing"][1]):
+            cue("Over eleven thousand")
+            spot("federal projects found abandoned", up="^1")
         cue("because we pay on certificates")
         spot("payment follows the progress certificate", up="p")
         cue("FieldProof changes that")
@@ -391,7 +412,7 @@ def main():
         spot("Construction of a Rural Primary", up="h1", block="start")
         cue("The contractor says")
         spot("Contractor says", scope="[data-tour=position]", up="^1")
-        cue("The inspector saw")
+        cue("The inspector saw", "Inspectors saw")
         spot("Inspector saw", scope="[data-tour=position]", up="^1")
         cue("Only twenty")
         spot("Verified", scope="[data-tour=position]", up="^1")
@@ -399,8 +420,9 @@ def main():
         spot("PAID", scope="[data-tour=position]")
         cue("hold further payment")
         spot("Hold further payment", scope="[data-tour=position]")
-        cue("here is what to do next")
-        spot("What to do next", scope="[data-tour=position]", up="^1")
+        if "what to do next" in str(clipmap["overview"][1]):
+            cue("here is what to do next")
+            spot("What to do next", scope="[data-tour=position]", up="^1")
 
         # 5. Release gate
         scene("gate")
@@ -415,10 +437,11 @@ def main():
         spot(None, scope="[data-tour=memo]")
 
         # 7. Timeline
-        scene("timeline")
-        spot("of the contract was paid before the first independent", scope="[data-tour=timeline]")
-        cue("By what inspectors actually saw")
-        spot("days late", scope="[data-tour=timeline]", up="^2")
+        if "timeline" in clipmap:
+            scene("timeline")
+            spot("of the contract was paid before the first independent", scope="[data-tour=timeline]")
+            cue("By what inspectors actually saw")
+            spot("days late", scope="[data-tour=timeline]", up="^2")
 
         # 8. Discrepancies
         hold()
@@ -441,11 +464,12 @@ def main():
         spot("Download QR site sign")
         cue("Dem say di clinic")
         spot("No builders have come", up=".card")
-        cue("No smartphone?")
-        spot("Today one lorry", up=".card")
-        cue("by WhatsApp or SMS")
+        if "No smartphone?" in str(clipmap["community"][1]):
+            cue("No smartphone?")
+            spot("Today one lorry", up=".card")
+        cue("by WhatsApp or SMS", "or by WhatsApp")
         spot(None, scope="[data-tour=phone]")
-        cue("It counts as evidence only")
+        cue("It counts as evidence only", "A report counts only")
         spot("Accept as evidence")
 
         # 10. Public page in five languages
@@ -478,13 +502,14 @@ def main():
         spot("Awaiting first inspection", block="start")
 
         # 12. Contractor records
-        hold()
-        go(WEB + "/contractors")
-        pg.get_by_text("Gombe Civil Works").wait_for(timeout=60000)
-        scene("contractors")
-        spot("Sahel BuildWorks", up=".card", block="start")
-        cue("which follows the firm")
-        spot("Rehabilitation of Two-Classroom", scope="main", up="^1")
+        if "contractors" in clipmap:
+            hold()
+            go(WEB + "/contractors")
+            pg.get_by_text("Gombe Civil Works").wait_for(timeout=60000)
+            scene("contractors")
+            spot("Sahel BuildWorks", up=".card", block="start")
+            cue("which follows the firm")
+            spot("Rehabilitation of Two-Classroom", scope="main", up="^1")
 
         # 13. Impact model
         hold()
@@ -510,10 +535,11 @@ def main():
     # Keep each scene from its start to the end of its narration (or the next scene); cut the loading in between.
     order = [c[0] for c in clips]
     keep = []
+    pre, post = (0.15, 0.35) if SHORT else (0.25, 0.6)  # padding around each scene's narration
     for k, name in enumerate(order):
-        a = max(0.0, starts[name] - 0.25)
-        nxt = starts[order[k + 1]] - 0.25 if k + 1 < len(order) else end_at
-        e = min(nxt, starts[name] + clipmap[name][3] + 0.6) if k + 1 < len(order) else end_at
+        a = max(0.0, starts[name] - pre)
+        nxt = starts[order[k + 1]] - pre if k + 1 < len(order) else end_at
+        e = min(nxt, starts[name] + clipmap[name][3] + post) if k + 1 < len(order) else end_at
         keep.append((name, a, e))
     vf, pos, at = [], 0.0, {}
     for k, (name, a, e) in enumerate(keep):
